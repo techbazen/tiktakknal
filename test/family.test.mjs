@@ -58,7 +58,7 @@ test('kaarten voor en met Noa en Max: altijd bekend, geen volwassenen-begrippen'
     card.forEach(t => used.add(t.id));
     for (const t of card) {
       const full = catBy[t.c].terms.find(x => x.id === t.id) || t;
-      assert.ok(knows(P(d), full, catBy[t.c]) && knows(P(q), full, catBy[t.c]), `${d}→${q}: ${t.t}`);
+      assert.ok((knows(P(d), full, catBy[t.c]) || t.h) && knows(P(q), full, catBy[t.c]), `${d}→${q}: ${t.t}`);
       for (const kid of [d, q].filter(x => P(x).age < 13)) assert.ok(!full.a && !full.v, `${t.t} is niets voor ${kid}`);
     }
   }

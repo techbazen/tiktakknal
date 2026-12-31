@@ -2,12 +2,19 @@
 // zijn of haar teamgenoten. Pure functies, zodat alles los te testen is.
 import { CATEGORIES } from '../data/terms.js';
 import { PICTURES, BASICS, INTEREST_PICTURES } from '../data/pictures.js';
+import { HINTS } from '../data/hints.js';
 
 const PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
 
 export function norm(s) {
   return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
+
+// Hulpjes voor de uitlegger, opgezocht op begrip-id
+const HINT_BY_ID = new Map(Object.entries(HINTS).flatMap(([key, src]) => src.split('|').map(raw => {
+  const i = raw.indexOf('=');
+  return [key + ':' + norm(raw.slice(0, i)), raw.slice(i + 1).trim()];
+})));
 
 export function parseTerm(raw, catKey, level) {
   let s = raw.trim();
@@ -47,6 +54,8 @@ export function buildCategories(overrides = {}, customCats = []) {
         const t = parseTerm(raw, c.key, lvl);
         if (!t || seen.has(t.id)) continue;
         seen.add(t.id);
+        const h = HINT_BY_ID.get(t.id);
+        if (h) t.h = h;
         terms.push(t);
       }
     }
@@ -108,6 +117,8 @@ export function playerTerms(players) {
 }
 
 const L4_GENERAL = { makkelijk: 0, normaal: 0.35, pittig: 0.9 };
+// Kans op een kennersbegrip uit het eigen thema van een rader
+const L4_OWN = { makkelijk: 0.2, normaal: 0.8, pittig: 1.5 };
 
 /**
  * @param {object} o
@@ -134,6 +145,11 @@ export function makeCard(o) {
   const chosenIds = new Set();
   const cardCats = new Map();
   const recent = new Set(recentCats);
+  // Hetzelfde begrip kan in twee thema's staan: ook dan niet twee keer op een avond
+  const textOf = id => id.slice(id.indexOf(':') + 1);
+  const usedText = new Set([...used].map(textOf));
+  // De uitlegger moet het begrip kennen, of er staat een hulpje bij (alleen voor wie goed kan lezen)
+  const canExplain = (t, cat) => knows(describer, t, cat, dKs) || (!!t.h && describer.age >= 13);
 
   const termsOf = (cat) => cat.dynamicPlayers ? [...cat.terms, ...famTerms] : cat.terms;
 
@@ -145,9 +161,9 @@ export function makeCard(o) {
       for (const t of termsOf(cat)) {
         if (!levels.includes(t.l)) continue;
         if (chosenIds.has(t.id) || [...chosenIds].some(id => id.split(':')[1] === t.id.split(':')[1])) continue;
-        if (!allowUsed && used.has(t.id)) continue;
+        if (!allowUsed && usedText.has(textOf(t.id))) continue;
         if (t.pid && t.pid === describer.id) continue;
-        if (!knows(describer, t, cat, dKs)) continue;
+        if (!canExplain(t, cat)) continue;
         if (guesserIdx !== null) {
           if (!knows(guessers[guesserIdx], t, cat, gKs[guesserIdx])) continue;
         } else if (guessers.length && !guessers.some((g, i) => knows(g, t, cat, gKs[i]))) continue;
@@ -173,7 +189,8 @@ export function makeCard(o) {
       const list = byCat.get(catKey);
       const t = pickWeighted(list, levelWeight, rng);
       if (t) {
-        chosen.push(t); chosenIds.add(t.id); cardCats.set(t.c, (cardCats.get(t.c) || 0) + 1);
+        // f = voor wie dit begrip bedoeld is (het thema van die teamgenoot)
+        chosen.push(opts.guesserIdx != null ? { ...t, f: guessers[opts.guesserIdx].id } : t); chosenIds.add(t.id); cardCats.set(t.c, (cardCats.get(t.c) || 0) + 1);
         return t;
       }
     }
@@ -183,6 +200,7 @@ export function makeCard(o) {
   const generalKeys = enabled.filter(c => c.group === 'algemeen').map(c => c.key);
   const allKeys = enabled.map(c => c.key);
   const interestKeys = (p) => (p.interests || []).filter(k => catByKey[k]);
+  const guesserKeys = [...new Set(guessers.flatMap(interestKeys))];
 
   if (kidDesc) return kidCard({ describer, categories: enabled, used, rng, n });
   if (guessers.length && guessers.every(g => g.age < 8)) {
@@ -197,35 +215,35 @@ export function makeCard(o) {
       if (!take(generalKeys, { levels: [2] })) if (!take(allKeys, { levels: [2] })) take(allKeys, { levels: [1, 2] });
     }
   } else {
+    // Iemands thema wordt áán die persoon gevraagd: persoonlijke begrippen komen altijd uit de thema's
+    // van de raders. Thema's die alleen de uitlegger heeft doen niet mee, want die kan niemand raden.
     const minGeneral = n >= 4 ? 2 : 1;
-    const personalMax = Math.max(1, n - minGeneral);
+    const personal = Math.min(Math.max(1, n - minGeneral), Math.max(2, guessers.length));
     // Jonge uitlegger (8-12) of alleen jonge raders: ook niveau 2 (met plaatje) erbij
     const youngCard = describer.age < 13 || (guessers.length > 0 && guessers.every(g => g.age < 13));
     const fill = youngCard ? [2, 3] : [3, 4];
-    // 1) iets uit de eigen interesses van de uitlegger
-    take(interestKeys(describer), { levels: youngCard ? [2, 3, 4] : [3, 4] }, t => (t.l === 4 ? 1.2 : t.l === 2 ? 0.6 : 1));
-    // 2) iets voor teamgenoten: eerst kinderen, dan de rest
+    const l4own = L4_OWN[difficulty] ?? 0.8;
+    // Eerst iets voor de kinderen, dan de rest; bij weinig raders krijgt iemand er twee
     const order = shuffle(guessers.map((g, i) => i), rng).sort((a, b) => (guessers[a].age < 8 ? -1 : 0) - (guessers[b].age < 8 ? -1 : 0));
-    for (const gi of order) {
-      if (chosen.length >= personalMax) break;
-      const g = guessers[gi];
-      if (g.age < 8) {
-        take(interestKeys(g), { levels: [1, 2], guesserIdx: gi }, t => (t.l === 2 ? 1.5 : 1));
-      } else if (rng() < 0.9) {
-        take(interestKeys(g), { levels: [3, 4], guesserIdx: gi }, t => (t.l === 4 ? 1 : 1));
+    for (let round = 0; round < 2; round++) {
+      for (const gi of order) {
+        if (chosen.length >= personal) break;
+        const g = guessers[gi];
+        if (g.age < 8) take(interestKeys(g), { levels: [1, 2], guesserIdx: gi }, t => (t.l === 2 ? 1.5 : 1));
+        else take(interestKeys(g), { levels: youngCard ? [2, 3, 4] : [3, 4], guesserIdx: gi }, t => (t.l === 4 ? l4own : t.l === 2 ? 0.6 : 1));
       }
     }
-    // 3) aanvullen met algemene thema's
+    // Aanvullen met algemene thema's
     const l4w = L4_GENERAL[difficulty] ?? 0.35;
     let guard = 0;
     while (chosen.length < n && guard++ < 20) {
       const lv = youngCard ? fill : (l4w > 0 ? [3, 4] : [3]);
       if (!take(generalKeys, { levels: lv }, t => (t.l === 4 ? l4w : t.l === 2 ? 0.8 : 1))) {
-        if (!take(allKeys, { levels: fill })) break;
+        if (!take(guesserKeys, { levels: fill }) && !take(allKeys, { levels: fill })) break;
       }
     }
   }
-  return shuffle(chosen, rng).map(t => ({ id: t.id, t: t.t, e: t.e, c: t.c, l: t.l }));
+  return shuffle(chosen, rng).map(t => ({ id: t.id, t: t.t, e: t.e, c: t.c, l: t.l, ...(t.h ? { h: t.h } : {}), ...(t.f ? { f: t.f } : {}) }));
 }
 
 // ───────────── Kaart voor een kind dat nog niet leest ─────────────

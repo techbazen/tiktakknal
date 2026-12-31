@@ -176,8 +176,9 @@ for (let turnNo = 1; turnNo <= 40; turnNo++) {
   check(t.card.length === d.terms, `${d.name}: ${d.terms} begrippen verwacht, ${t.card.length} gekregen`);
   for (const c of t.card) {
     const cat = catBy[c.c];
-    check(knows(d, c, cat), `${d.name} kent "${c.t}" (${c.c}) waarschijnlijk niet`);
+    check(knows(d, c, cat) || c.h, `${d.name} kent "${c.t}" (${c.c}) waarschijnlijk niet`);
     check(guessers.some(g => knows(g, c, cat)), `niemand in het team van ${d.name} kent "${c.t}"`);
+    if (!kid && cat.group !== 'algemeen') check(guessers.some(g => g.interests.includes(c.c)) || c.l <= 2, `"${c.t}" (${c.c}) is geen thema van een rader`);
     if (kid) check(c.c.startsWith('pl_') && !!c.e && c.l <= (d.age < 5 ? 1 : 2), `kinderkaart van ${d.name}: "${c.t}" komt niet uit de plaatjesset of is te moeilijk`);
   }
   if (kid) { check(!t.dieApplies, `dobbelsteen mag niet tellen voor ${d.name}`); check(t.time > 30, `${d.name} krijgt meer dan 30 seconden (${t.time})`); }

@@ -4,7 +4,7 @@ import { buildCategories } from '../engine/cards.js';
 import { CATEGORIES, GROUP_LABELS } from '../data/terms.js';
 import { DEFAULT_PLAYERS, DEFAULT_SETTINGS, AVATARS, FAMILIES, isKid } from '../data/defaults.js';
 import { connectHost } from '../net.js';
-import { $, esc, store, deviceId, toast, patch, params, teamStyle, fmtSecs, dieFaceHTML, joinNames, uid } from './common.js';
+import { $, esc, store, deviceId, toast, patch, params, teamStyle, fmtSecs, setAwake, dieFaceHTML, joinNames, uid } from './common.js';
 import { Sound, turnLine, joinLine, teamLine, winTeamLine } from './audio.js';
 import { Fireworks } from './fx.js';
 import { qrSVG } from './qr.js';
@@ -73,7 +73,7 @@ export function startTV(root) {
       room = await connectHost({
         code, dev, override,
         onCmd: cmd => { game.handleCommand(cmd, Date.now()); step(); },
-        onPresence: (d, on) => { game.setOnline(d, on); step(); },
+        onPresence: (d, on) => { game.setOnline(d, on); step(); if (on) syncClock(); },
         onStatus: s => { setStatus(s === 'online' ? '● online' : s === 'connecting' ? 'verbinden…' : '● geen verbinding', s !== 'online'); }
       });
       setStatus('● online', false);
@@ -193,7 +193,13 @@ export function startTV(root) {
     midnightTick(now);
   }
   setInterval(step, 100);
-  setInterval(() => room?.publishClock(Date.now()), 2000);
+  // Klok gelijkzetten: elke stand bevat de tijd al, dus af en toe is genoeg (elk bericht maakt alle telefoons wakker)
+  setInterval(() => room?.publishClock(Date.now()), 20000);
+  let syncTimers = [];
+  function syncClock() {
+    syncTimers.forEach(clearTimeout);
+    syncTimers = [300, 1200, 2500].map(ms => setTimeout(() => room?.publishClock(Date.now()), ms));
+  }
 
   // ───────── Gebeurtenissen → geluid en vuurwerk ─────────
   function handleEvents(evts, now) {
@@ -302,7 +308,7 @@ export function startTV(root) {
         <div class="big-code">${esc(code)}</div>
       </div>
       <div class="lobby-right">
-        <div class="row"><h2>Wie doen er mee? 🎉</h2><span class="grow"></span><span class="muted">${ps.filter(p => game.isOnline(p.id)).length} van ${ps.length} ingelogd</span></div>
+        <div class="row"><h2>Wie doen er mee? 🎉</h2><span class="grow"></span><span class="muted">${ps.filter(p => p.devs.length).length} van ${ps.length} ingelogd</span></div>
         <div class="fam-row">${famChips('family')}</div>
         <div class="player-grid ${ps.length > 8 ? 'many' : ''}">${ps.map(pcardHTML).join('')}</div>
         <div class="lobby-tip">Kinderen zonder telefoon? Een ouder tikt ze erbij aan op de eigen telefoon. Niet iedereen hoeft ingelogd te zijn: wie aan de beurt is zonder telefoon, kan op elk toestel worden overgenomen.</div>
@@ -330,8 +336,8 @@ export function startTV(root) {
     const claimed = p.devs.length > 0;
     const pop = (ui.popUntil[p.id] || 0) > performance.now();
     const icons = p.interests.map(k => catMeta(k)?.icon).filter(Boolean).slice(0, 5).join('');
-    const st = on ? '📱 ingelogd' : claimed ? '💤 telefoon slaapt' : isKid(p.age) ? '🧸 via een ouder' : 'nog niet ingelogd';
-    return `<div class="pcard panel ${on ? 'on' : ''} ${pop ? 'pop' : ''}">
+    const st = on ? '📱 ingelogd' : claimed ? '✅ ingelogd, scherm uit' : isKid(p.age) ? '🧸 via een ouder' : 'nog niet ingelogd';
+    return `<div class="pcard panel ${claimed ? 'on' : ''} ${pop ? 'pop' : ''}">
       ${p.time > 30 ? `<span class="kidtime">⏱ ${p.time}s</span>` : ''}
       <div class="avatar">${esc(p.avatar)}</div>
       <div class="nm">${esc(p.name)}</div>
@@ -350,7 +356,7 @@ export function startTV(root) {
       <div class="teams-row" style="grid-template-columns:repeat(${teams.length},minmax(0,1fr))">
         ${teams.map(t => `<div class="team-col panel" style="${teamStyle(t)}">
           <h3>${t.emoji} ${esc(t.name)}</h3>
-          ${t.members.map(id => game.player(id)).filter(Boolean).map(p => `<div class="member" data-act="cycle" data-pid="${p.id}"><span class="avatar">${esc(p.avatar)}</span>${esc(p.name)}${p.time > 30 ? `<span class="kid-tag">⏱ ${p.time}s · ${p.terms} ${isKid(p.age) ? 'plaatjes' : 'begrippen'}</span>` : `<span class="kid-tag muted">${game.isOnline(p.id) ? '📱' : ''}</span>`}</div>`).join('')}
+          ${t.members.map(id => game.player(id)).filter(Boolean).map(p => `<div class="member" data-act="cycle" data-pid="${p.id}"><span class="avatar">${esc(p.avatar)}</span>${esc(p.name)}${p.time > 30 ? `<span class="kid-tag">⏱ ${p.time}s · ${p.terms} ${isKid(p.age) ? 'plaatjes' : 'begrippen'}</span>` : `<span class="kid-tag muted">${p.devs.length ? '📱' : ''}</span>`}</div>`).join('')}
           <div class="grow"></div><div class="muted" style="font-size:.85em">${t.members.length} spelers</div>
         </div>`).join('')}
       </div>
@@ -392,6 +398,7 @@ export function startTV(root) {
           ${dieOn ? `<div class="die-wrap"><div class="die ${roll ? 'roll' : ''}">${dieFaceHTML(t.die)}</div></div><div class="die-label ${roll ? 'hidden' : ''}">${dieLbl}</div>` : ''}
           <div class="next-up">${game.isOnline(t.describer)
             ? `📱 ${esc(d.name)}, druk op <b>START</b> op je telefoon · ${t.time} sec · ${t.card.length} ${kid ? 'plaatjes' : 'begrippen'}`
+            : d.devs.length ? `📱 ${esc(d.name)}, pak je telefoon erbij en ontgrendel hem 🔓 · daarna op <b>START</b>`
             : `<div class="kidhint" style="font-size:1em">📱 ${esc(d.name)} heeft geen telefoon verbonden. Open het spel op een telefoon en tik op <b>“Neem de beurt over”</b>.</div>`}</div>`;
       }
       case 'playing':
@@ -578,7 +585,7 @@ export function startTV(root) {
         <li>Tik een begrip aan zodra het geraden is. Alles geraden? Dan stopt de tijd meteen.</li>
         <li>${s.die ? 'De dobbelsteen haalt 0, 1 of 2 punten van je score af' + (s.kidsNoDie ? ', maar voor de kinderen telt hij niet.' : '.') : 'De dobbelsteen staat uit: alle goede antwoorden tellen.'}</li>
         <li>Kinderen die nog niet lezen krijgen meer tijd en steeds één groot plaatje. Geraden? Tik op het plaatje voor het volgende${s.kidBonus ? ', en daarna een reken- of telbonus voor een extra punt!' : '.'}</li>
-        <li>De kaarten passen bij de uitlegger én bij de raders: hobby's, algemene thema's en voor de kleintjes plaatjes.</li>
+        <li>🎯 Jouw hobby's worden áán jou gevraagd: een teamgenoot legt uit, jij raadt. Weet de uitlegger zelf niet wat het is? Dan staat er een hulpje 💡 bij dat je mag voorlezen.</li>
         <li>Wie het eerst <b>${s.target} punten</b> heeft, wint. ${s.midnight ? 'Om middernacht pauzeren we vanzelf voor de aftelling en het vuurwerk! 🎆' : ''}</li>
       </ol></div></div></div>`);
       return;
@@ -816,6 +823,7 @@ export function startTV(root) {
 
   $('#gate').addEventListener('click', async () => {
     ui.gateOpen = true;
+    setAwake(true); // laptop niet in slaap laten vallen tijdens het casten
     $('#gate').remove();
     await sound.unlock();
     if (game.s.phase === 'lobby') sound.say('intro');

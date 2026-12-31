@@ -53,7 +53,7 @@ for (const [label, teams] of [
       assert.equal(ids.size, card.length, 'geen dubbele begrippen op één kaart');
       for (const t of card) {
         const full = { ...t, m: false, v: false, ...(catBy[t.c]?.terms.find(x => x.id === t.id) || {}) };
-        assert.ok(knows(d, full, catBy[t.c]), `${d.name} moet "${t.t}" kennen`);
+        assert.ok(knows(d, full, catBy[t.c]) || t.h, `${d.name} moet "${t.t}" kennen of een hulpje krijgen`);
         assert.ok(guessers.some(g => knows(g, full, catBy[t.c])), `iemand moet "${t.t}" kunnen raden`);
         if (d.age <= 3) assert.ok(t.l <= 2 && t.e, `peuterkaart met plaatje: ${t.t}`);
         if (d.age < 8) assert.ok(t.l <= 2 && t.c.startsWith('pl_'), `kinderkaart komt uit de plaatjesset: ${t.t}`);
@@ -66,6 +66,24 @@ for (const [label, teams] of [
     }
   });
 }
+
+test('thema\'s worden áán de persoon gevraagd, nooit alleen dóór de persoon', () => {
+  for (const teams of [[['lara', 'hans', 'nolan', 'roel'], ['maarten', 'toos', 'lune']], [['lara', 'toos'], ['hans', 'roel'], ['maarten', 'lune']]]) {
+    let own = 0, hinted = 0, turns = 0;
+    for (const { d, guessers, card } of simulate(teams, 300, 11)) {
+      if (d.age < 8) continue;
+      turns++;
+      for (const t of card) {
+        if (catBy[t.c].group === 'algemeen') continue;
+        assert.ok(guessers.some(g => g.interests.includes(t.c)) || t.l <= 2, `${d.name} → ${guessers.map(g => g.name)}: "${t.t}" (${t.c}) is van niemand die raadt`);
+        if (t.f) { own++; assert.ok(guessers.some(g => g.id === t.f && g.interests.includes(t.c)), `"${t.t}" is voor ${t.f}`); }
+        if (t.h) hinted++;
+      }
+    }
+    assert.ok(own / turns >= 0.9, `per beurt iets uit het thema van een rader (${own}/${turns})`);
+    assert.ok(hinted > 20, `kennersbegrippen met hulpje komen echt langs (${hinted})`);
+  }
+});
 
 test('teams met een kind krijgen (bijna) altijd een kindvriendelijk begrip', () => {
   const turns = simulate([['lara', 'hans', 'nolan', 'roel'], ['maarten', 'toos', 'lune']], 200);

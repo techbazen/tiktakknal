@@ -57,7 +57,10 @@ export class Room {
     this.publishing = false;
   }
 
-  setStatus(s) { if (this.status !== s) { this.status = s; this.h.onStatus?.(s); } }
+  setStatus(s) {
+    if (this.waking) { if (s === 'online') this.waking = false; else if (s === 'offline') s = 'connecting'; }
+    if (this.status !== s) { this.status = s; this.h.onStatus?.(s); }
+  }
 
   async connect(timeoutMs = 9000) {
     this.room = await deriveRoom(this.code);
@@ -79,7 +82,7 @@ export class Room {
       }, timeoutMs);
       const client = mqtt.connect(this.url, {
         clientId: 'ttk_' + this.dev.slice(0, 12) + '_' + Math.random().toString(16).slice(2, 8),
-        keepalive: 20, reconnectPeriod: 2500, connectTimeout: 8000, clean: true, protocolVersion: 4, will
+        keepalive: this.role === 'host' ? 20 : 45, reconnectPeriod: 2500, connectTimeout: 8000, clean: true, protocolVersion: 4, will
       });
       this.client = client;
       client.on('connect', () => {
@@ -99,6 +102,17 @@ export class Room {
       client.on('error', () => { /* mqtt.js probeert zelf opnieuw */ });
       client.on('message', (topic, payload, packet) => this.onMessage(topic, payload, packet));
     });
+  }
+
+  // Meld dat dit toestel er (weer) is
+  announce() { if (this.status === 'online') this.client.publish(`${this.T}/p/${this.dev}`, '1', { qos: 1, retain: true }); }
+
+  // Na de slaapstand is de verbinding vaak dood zonder dat het toestel dat weet: meteen opnieuw verbinden
+  wake(sleptMs) {
+    if (!this.client || (this.client.connected && sleptMs < 8000)) return;
+    this.waking = true;
+    this.setStatus('connecting');
+    try { this.client.end(true); this.client.reconnect(); } catch { this.waking = false; }
   }
 
   async onMessage(topic, payload, packet) {

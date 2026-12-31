@@ -95,6 +95,24 @@ export const CATEGORIES = [
     }
   },
 
+  {
+    key: 'eindhoven', label: 'Eindhoven & Brabant', icon: '🥖', group: 'algemeen', weight: 1.4,
+    terms: {
+      2: 'Carnaval 🎭|Worstenbroodje 🥖|Beekse Bergen 🦒|Dierenrijk 🐻|Gloeilamp 💡|Lichtjes kijken ✨|Polonaise 🎉|Holle Bolle Gijs 🗑️|Langnek 🦒',
+      3: 'Philips|PSV|Philips Stadion|Evoluon|GLOW|Dutch Design Week|Strijp-S|ASML|High Tech Campus|Stratumseind|De Effenaar|Muziekgebouw Eindhoven|Van Abbemuseum|Catharinakerk|DAF|Genneper Parken|De Tongelreep|De Blob|18 Septemberplein|Heuvel Galerie|Lichtstad|Lampegat|Brainport|TU Eindhoven|Eindhoven Airport|Station Eindhoven|Marathon Eindhoven|De Dommel|Nuenen|Veldhoven|Helmond|Geldrop|Valkenswaard|Den Bosch|Tilburg|Breda|Oss|Bossche bol|Brabantse koffietafel|Houdoe|Zachte g|Prins Carnaval|Boerenkiel|Brabant (lied van Guus Meeuwis)|Droomvlucht|Fata Morgana|Loonse en Drunense Duinen|De Kempen|De Peel|Sint-Janskathedraal|Bavaria|Tilburgse kermis|Autotron|Aquabest|Ruud van Nistelrooij|Guus Hiddink|Romário|Eindhovens Dagblad|Omroep Brabant|Lichtjesroute|Philishave|Compact disc|Senseo|Stadswandelpark|Woensel|Stratum|Winkelcentrum Woensel|Kasteel Helmond',
+      4: 'Philips Natlab|Klokgebouw|De Witte Dame|Karpendonkse Plas|Hovenring|Flying Pins|preHistorisch Dorp|Philips Museum|Kleine Berg|Parktheater|Frits Philips|Philips Fruittuin|Piet Hein Eek|Vlisco|Strabrechtse Heide|Ekkersrijt|VDL|Willy van der Kuijlen|Theo Maassen|Peter Koelewijn|Lenny Kuhr|Wim Daniëls|Dynamo Open Air|Paaspop|Roze Maandag|013 Tilburg|Bloemencorso Zundert|Textielmuseum|Zuid-Willemsvaart|Operatie Market Garden|La Trappe|Oeteldonk|Kielegat|Kruikenzeiker|Brandevoort|Kasteel Heeze|Peerke Donders|040'
+    }
+  },
+  {
+    key: 'nederland', label: 'Typisch Nederland', icon: '🧀', group: 'algemeen', weight: 1.4,
+    terms: {
+      1: 'Kaas 🧀|Fiets 🚲|Koe 🐄',
+      2: 'Klompen 👞|Pannenkoek 🥞|Patat 🍟|Drop 🍬|Hagelslag 🍞|Koningsdag 👑|Pepernoten 🍪|Nijntje 🐰|Schaatsen op de sloot ⛸️|Madurodam 🏘️|Zwemles 🏊|Bakfiets 🚲',
+      3: 'Stroopwafel|Haring happen|Bitterbal|Frikandel speciaal|Kapsalon|Kroket uit de muur|Poffertjes|Boerenkool met worst|Erwtensoep|Hutspot|Tompouce|Beschuit met muisjes|Vla|Rookworst|HEMA|Albert Heijn|Bonuskaart|Action|Marktplaats|Tikkie*|Vrijmarkt|Wilhelmus|Prinsjesdag|Gouden Koets|Binnenhof|Tweede Kamer|Paleis op de Dam|Dodenherdenking|Bevrijdingsdag|Sint-Maarten|Surprise|Schoen zetten|Avondvierdaagse|Zwemdiploma|Elfstedentocht|Fietspad|Omafiets|OV-chipkaart|NS|Afsluitdijk|Deltawerken|Kinderdijk|Zaanse Schans|Giethoorn|Volendam|Kaasmarkt van Alkmaar|Amsterdamse grachten|Anne Frank Huis|Euromast|Erasmusbrug|Domtoren|Scheveningen|Maastricht|Drielandenpunt|Kringverjaardag|Drie zoenen|Doe maar gewoon|Gezellig|Koffie met één koekje|Klagen over het weer|Watersnoodramp|VOC|Gouden Eeuw|KNMI|Buienradar|Rijkswaterstaat|Flitspaal|Sjoelbak|Bingo|Postcodeloterij|Molen|Kroeg|Snert|Achter de geraniums|De aap komt uit de mouw|De kat uit de boom kijken|Helaas pindakaas|Met de deur in huis vallen|Appeltje-eitje|Een koekje van eigen deeg|Nu breekt mijn klomp|Water bij de wijn doen',
+      4: 'Luctor et Emergo|Slag bij Nieuwpoort|Tachtigjarige Oorlog|Beeldenstorm|Leidens ontzet|Batavieren|Floris de Vijfde|Hugo de Groot|Kenau|Thorbecke|Hongerwinter|Slag om Arnhem|Oosterscheldekering|Maeslantkering|Flevoland|Cornelis Lely|NAP|Poldermodel|Gedogen|Verzuiling|Troonrede|Lintjesregen|Paalzitten|Beerenburg|Limburgse vlaai|Zeeuwse bolus|Twentse krentenwegge|Kopstoot|Eierbal|Zwarte Cross|Muiderslot|Slot Loevestein|Paleis Het Loo|Bourtange|Urk|Betuwe|Zeeuws meisje|Flipje|Loekie de Leeuw|Postbus 51|Bartlehiem|Evert van Benthem|It giet oan'
+    }
+  },
+
   // ───────────────────────── INTERESSEGEBIEDEN ─────────────────────────
   {
     key: 'technologie', label: 'Technologie', icon: '💡', group: 'interesse',

@@ -2,7 +2,7 @@
 import { Room, BROKERS, pickBrokerUrl } from '../net.js';
 import { AVATARS } from '../data/defaults.js';
 import { GROUP_LABELS } from '../data/terms.js';
-import { $, esc, store, deviceId, toast, patch, params, teamStyle, fmtSecs, keepAwake, joinNames, uid } from './common.js';
+import { $, esc, store, deviceId, toast, patch, params, teamStyle, fmtSecs, setAwake, joinNames, uid } from './common.js';
 import { Fireworks } from './fx.js';
 
 export function startPlayer(root) {
@@ -11,8 +11,9 @@ export function startPlayer(root) {
   const override = P.get('broker') || '';
   const dev = deviceId();
 
+  document.body.classList.add('phone');
   root.innerHTML = `<canvas id="fx"></canvas><div id="app"><div class="ph" id="ph"></div></div><div id="ovl"></div><div class="status-pill hidden" id="status"></div>`;
-  const fx = new Fireworks($('#fx'));
+  const fx = new Fireworks($('#fx'), { maxDpr: 1 });
   const ph = $('#ph');
 
   if (!code) { renderJoin(); return; }
@@ -28,6 +29,7 @@ export function startPlayer(root) {
   let hostSeen = false, hostOnline = true;
   let bIdx = Number(P.get('b') || 0) || 0;
   let lastTurnKey = '';
+  let announced = 0, hiddenAt = 0, tickTimer = 0;
 
   const hostNow = () => Date.now() + (offsets.length ? Math.max(...offsets) : 0);
   const addOffset = o => { offsets.push(o); if (offsets.length > 12) offsets.shift(); };
@@ -41,7 +43,7 @@ export function startPlayer(root) {
       const r = new Room({
         code, dev, role: 'player', url,
         onState: (st, pk) => { if (!pk.retained) addOffset(st.now - Date.now()); onState(st); },
-        onClock: now => addOffset(now - Date.now()),
+        onClock: now => { addOffset(now - Date.now()); schedule(); },
         onHost: on => { hostOnline = on; render(); },
         onReply: () => {},
         onStatus: s => setStatus(s === 'online' ? '' : s === 'connecting' ? 'verbinden…' : 'geen verbinding', s !== 'online')
@@ -78,6 +80,8 @@ export function startPlayer(root) {
     const t = S.turn;
     for (const k of Object.keys(pendingOk)) { const [n, i] = k.split(':').map(Number); if (!t || t.n !== n || t.ok[i] === pendingOk[k].v) delete pendingOk[k]; }
     for (const pid of Object.keys(pendingClaim)) { const p = S.players.find(x => x.id === pid); if (!p || p.devs.includes(dev) === pendingClaim[pid].on) delete pendingClaim[pid]; }
+    // Staat dit toestel ten onrechte als weg te boek? Dan opnieuw melden.
+    if (S.players.some(p => p.devs.includes(dev) && !p.online) && Date.now() - announced > 4000) { announced = Date.now(); room?.announce(); }
     buzz();
     render();
   }
@@ -108,7 +112,9 @@ export function startPlayer(root) {
       <div class="me">${ms.map(p => `<span class="chip">${esc(p.avatar)} ${esc(p.name)}</span>`).join('')}${S && view === 'main' ? '<button class="chip click" data-act="who">✏️</button>' : ''}</div></div>`;
   }
 
-  function render(force) {
+  function render(force) { draw(force); schedule(); updateAwake(); }
+
+  function draw(force) {
     if (!S) {
       patch(ph, `${header()}<div class="panel card bigmsg"><div class="ic">📡</div><h1>Verbinden met het spel…</h1><p class="muted">Code <b>${esc(code)}</b>. Staat het hoofdscherm aan? Dan lukt het zo.</p><a href="./" class="muted">Andere code invullen</a></div>`);
       return;
@@ -147,7 +153,7 @@ export function startPlayer(root) {
       <label>Naam</label><input type="text" id="fName" maxlength="20" value="${esc(f.name || '')}" placeholder="Voornaam">
       ${f.kind === 'new' ? `<label>Leeftijd</label><input type="number" id="fAge" min="1" max="110" value="${esc(f.age || '')}" placeholder="bijv. 42"><div class="muted" style="font-size:.85rem;margin-top:4px">Kinderen krijgen meer tijd en plaatjes. De leeftijd wordt alleen op het hoofdscherm gebruikt.</div>` : ''}
       <label>Kies een plaatje</label><div class="emoji-pick">${AVATARS.map(a => `<button class="${a === f.avatar ? 'on' : ''}" data-act="fAv" data-av="${a}">${a}</button>`).join('')}</div>
-      <label>Waar weet je veel van? (zo krijg je begrippen die bij je passen)</label>
+      <label>Waar weet je veel van? (daar vragen je teamgenoten jou over)</label>
       ${groups.map(g => { const cs = cats.filter(c => c.group === g); return cs.length ? `<div class="group-title">${esc(GROUP_LABELS[g])}</div><div class="chips">${cs.map(c => `<span class="chip click ${f.interests.includes(c.key) ? 'on' : ''}" data-act="fInt" data-key="${c.key}">${c.icon} ${esc(c.label)}</span>`).join('')}</div>` : ''; }).join('')}
       <div class="row" style="margin-top:18px"><button class="btn green big grow" data-act="fSave">${f.kind === 'new' ? 'Doe mee! 🎉' : 'Opslaan ✔'}</button><button class="btn ghost" data-act="fCancel">Annuleren</button></div></div>`;
   }
@@ -156,13 +162,14 @@ export function startPlayer(root) {
     return `<div class="panel card bigmsg"><div class="ic">🎉</div><h1>Je doet mee!</h1><p class="muted">Kijk naar de TV. Zodra de teams gemaakt zijn, begint het spel.</p></div>
       <div class="panel card"><h2>Op deze telefoon</h2><div class="col">${ms.map(p => `<div class="row"><span class="avatar" style="font-size:1.4rem">${esc(p.avatar)}</span><b class="grow">${esc(p.name)}</b><button class="btn small" data-act="profile" data-pid="${p.id}">✏️ Profiel</button></div>`).join('')}</div>
       <div style="margin-top:12px"><button class="linkish" data-act="who">＋ Nog iemand op deze telefoon (bijv. een kind)</button></div></div>
-      ${rulesHint()}`;
+      ${rulesHint()}${awakeHTML()}`;
   }
 
   function rulesHint() {
     return `<div class="panel card"><h2>Zo werkt het 📜</h2><ol style="margin:0;padding-left:1.2em;line-height:1.5">
       <li>Ben jij aan de beurt? Dan zie je hier de begrippen en druk je op <b>START</b>.</li>
       <li>Leg uit zonder het woord zelf te zeggen. Niet spellen, niet vertalen.</li>
+      <li>🎯 = uit het thema van een teamgenoot. Ken je het zelf niet? Lees het hulpje 💡 voor.</li>
       <li>Tik aan wat je team geraden heeft. Alles geraden? Dan stopt de tijd.</li>
       <li>${S.settings.die ? 'De dobbelsteen haalt er 0, 1 of 2 punten af (niet bij de kinderen).' : 'Elk goed antwoord is een punt.'}</li></ol></div>`;
   }
@@ -189,12 +196,13 @@ export function startPlayer(root) {
     let html = '';
     if (S.paused) html += `<div class="panel card bigmsg"><div class="ic">⏸</div><h1>Pauze</h1><p class="muted">Tijd voor een oliebol 🍩</p></div>`;
     if (!ctrl && !t.describerOnline && t.state !== 'scored') {
-      html += `<div class="panel card takeover"><div class="row"><span class="avatar" style="font-size:1.6rem">${esc(d.avatar)}</span><div class="grow"><b>${esc(d.name)}</b> is aan de beurt, maar heeft geen telefoon verbonden.</div></div>
+      html += `<div class="panel card takeover"><div class="row"><span class="avatar" style="font-size:1.6rem">${esc(d.avatar)}</span><div class="grow">${d.devs.length ? `<b>${esc(d.name)}</b> pakt de telefoon erbij… Lukt dat niet?` : `<b>${esc(d.name)}</b> is aan de beurt, maar heeft geen telefoon verbonden.`}</div></div>
         <button class="btn gold" style="width:100%;margin-top:10px" data-act="takeover" data-pid="${d.id}">📱 Neem de beurt over op deze telefoon</button></div>`;
     }
     if (ctrl) html += describerHTML(t, tm, d, guessers, ms);
     else html += watcherHTML(t, tm, d, guessers, myGuessing);
     html += scoreLine();
+    if (!ctrl) html += awakeHTML();
     return html;
   }
 
@@ -217,9 +225,9 @@ export function startPlayer(root) {
         if (kid) return pictureHTML(t);
         return `${timebarHTML(t)}
           <div id="pcd"></div>
-          <div class="terms" id="terms">${t.card.map((c, i) => termHTML(c, i, okOf(t, i))).join('')}</div>
+          <div class="terms" id="terms">${t.card.map((c, i) => termHTML(c, i, okOf(t, i), true)).join('')}</div>
           <button class="btn ghost" data-act="finish" style="margin-top:6px">⏹ Klaar, stop de tijd</button>
-          <p class="rule-hint">Tik een begrip aan zodra het geraden is ✅</p>`;
+          <p class="rule-hint">Tik een begrip aan zodra het geraden is ✅${t.card.some(c => c.h) ? '<br>💡 = hulpje, dat mag je voorlezen' : ''}</p>`;
       }
       case 'review': {
         const okc = t.card.filter((_, i) => okOf(t, i)).length;
@@ -285,8 +293,10 @@ export function startPlayer(root) {
       <div class="pic-actions">${open > 1 ? `<button class="btn ghost" data-act="picSkip" data-i="${cur}">⏭ Ander plaatje</button>` : ''}<button class="btn ghost" data-act="finish">⏹ Stoppen</button></div>`;
   }
 
-  function termHTML(c, i, ok) {
-    return `<button class="term ${ok ? 'ok' : ''}" data-act="mark" data-i="${i}">${c.e ? `<span class="e">${c.e}</span>` : ''}<span class="txt">${esc(c.t)}<span class="cat">${esc(c.cl || catLabel(c.c))}</span></span><span class="chk">${ok ? '✓' : ''}</span></button>`;
+  // 🎯 = uit het thema van deze teamgenoot, 💡 = hulpje als je het zelf niet kent
+  function termHTML(c, i, ok, help) {
+    const who = c.f && player(c.f);
+    return `<button class="term ${ok ? 'ok' : ''}" data-act="mark" data-i="${i}">${c.e ? `<span class="e">${c.e}</span>` : ''}<span class="txt">${esc(c.t)}${help && c.h ? `<span class="hulp">💡 ${esc(c.h)}</span>` : ''}<span class="cat">${who ? `<b>🎯 voor ${esc(who.name)}</b> · ` : ''}${esc(c.cl || catLabel(c.c))}</span></span><span class="chk">${ok ? '✓' : ''}</span></button>`;
   }
   const catLabel = k => (S.cats || []).find(c => c.key === k)?.label || '';
 
@@ -345,7 +355,34 @@ export function startPlayer(root) {
     }
     midnight(now);
   }
-  setInterval(tickUI, 100);
+
+  // De klok loopt alleen als er iets aftelt, en dan één keer per seconde (precies als het getal verspringt)
+  function schedule() {
+    clearTimeout(tickTimer);
+    if (!S || document.hidden) return;
+    const now = hostNow(), t = S.turn;
+    let d = Infinity;
+    const toNext = ms => { if (ms > 0) d = Math.min(d, ms % 1000 || 1000); };
+    if (S.phase === 'play' && t && t.state === 'playing' && !S.paused) { const r = remaining(t, now); toNext(r.toStart > 0 ? r.toStart : r.left * 1000); }
+    if (S.mid) { const left = S.mid.at - now; if (left > 60000) d = Math.min(d, left - 60000); else toNext(left); }
+    if (d < Infinity) tickTimer = setTimeout(() => { tickUI(); schedule(); }, Math.max(40, d + 15));
+  }
+
+  // ───────── Accu: het scherm blijft alleen aan als je zelf aan de beurt bent ─────────
+  const alwaysOn = () => !!store('altijdAan');
+  function updateAwake() {
+    const t = S?.turn, d = t && player(t.describer);
+    const myTurn = S?.phase === 'play' && !S.paused && !!d && d.devs.includes(dev) && t.state !== 'scored';
+    setAwake(alwaysOn() || myTurn || !!S?.mid);
+  }
+  function awakeHTML() {
+    return `<button class="awake" data-act="awake">${alwaysOn() ? '☀️ Scherm blijft altijd aan' : '🔋 Spaarstand: je scherm mag uit tot jij aan de beurt bent'} <u>wijzig</u></button>`;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); clearTimeout(tickTimer); return; }
+    room?.wake(hiddenAt ? Date.now() - hiddenAt : 0);
+    render();
+  });
 
   let midShown = '';
   function midnight(now) {
@@ -370,7 +407,6 @@ export function startPlayer(root) {
   root.addEventListener('click', ev => {
     const a = ev.target.closest('[data-act]');
     if (!a) return;
-    window.__wantAwake = true; keepAwake();
     const act = a.dataset.act, pid = a.dataset.pid;
     const t = S?.turn;
     switch (act) {
@@ -430,6 +466,7 @@ export function startPlayer(root) {
         break;
       }
       case 'picSkip': if (t && Date.now() >= pics.lock) { pics.skipped.push(Number(a.dataset.i)); pics.lock = Date.now() + 400; } break;
+      case 'awake': store('altijdAan', alwaysOn() ? 0 : 1); break;
       case 'finish': send('finish'); break;
       case 'confirm': send('confirm'); break;
       case 'bonus': send('bonus', { value: Number(a.dataset.v) }); break;

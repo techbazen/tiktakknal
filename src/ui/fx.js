@@ -2,21 +2,37 @@
 const COLORS = ['#ffd166', '#ff4d8d', '#4cc9f0', '#5ef0a6', '#9b5de5', '#ffffff', '#ff9f1c'];
 
 export class Fireworks {
-  constructor(canvas) {
+  // maxDpr: scherpte van het canvas (op telefoons lager, dat scheelt accu)
+  constructor(canvas, { maxDpr = 2 } = {}) {
     this.c = canvas;
+    this.maxDpr = maxDpr;
+    this.running = false;
+    this._ambient = 0;
     this.ctx = canvas.getContext('2d');
     this.parts = [];
     this.rockets = [];
-    this.ambient = 0; // gemiddeld aantal pijlen per seconde op de achtergrond
     this.last = performance.now();
     this.onSound = null;
     this.resize();
+    this.c.style.visibility = 'hidden';
     addEventListener('resize', () => this.resize());
+  }
+
+  // Gemiddeld aantal pijlen per seconde op de achtergrond
+  get ambient() { return this._ambient; }
+  set ambient(v) { this._ambient = v; if (v > 0) this.wake(); }
+
+  // De tekenlus draait alleen als er iets te zien is; anders kost het onnodig stroom
+  wake() {
+    if (this.running) return;
+    this.running = true;
+    this.last = performance.now();
+    this.c.style.visibility = 'visible';
     requestAnimationFrame(t => this.loop(t));
   }
 
   resize() {
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const dpr = Math.min(this.maxDpr, devicePixelRatio || 1);
     this.w = innerWidth; this.h = innerHeight;
     this.c.width = this.w * dpr; this.c.height = this.h * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -26,6 +42,7 @@ export class Fireworks {
     const tx = x + (Math.random() - .5) * this.w * .2;
     const ty = this.h * (.12 + Math.random() * .35);
     this.rockets.push({ x, y: this.h + 10, tx, ty, vx: (tx - x) / 60, vy: -(this.h + 10 - ty) / 60, color: color || COLORS[Math.floor(Math.random() * COLORS.length)], t: 0 });
+    this.wake();
   }
 
   burst(x, y, color, n = 80, power = 1) {
@@ -36,6 +53,7 @@ export class Fireworks {
       const sp = (2 + Math.random() * 4.5) * power;
       this.parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, decay: .008 + Math.random() * .012, color: Math.random() < .7 ? col : col2, size: 1.5 + Math.random() * 2.2, sparkle: Math.random() < .3 });
     }
+    this.wake();
     this.onSound?.('pop');
   }
 
@@ -43,6 +61,7 @@ export class Fireworks {
     for (let i = 0; i < n; i++) {
       this.parts.push({ x: Math.random() * this.w, y: -20 - Math.random() * this.h * .3, vx: (Math.random() - .5) * 2, vy: 2 + Math.random() * 3, life: 1, decay: .003 + Math.random() * .003, color: COLORS[Math.floor(Math.random() * COLORS.length)], size: 4 + Math.random() * 5, confetti: true, rot: Math.random() * 6, vr: (Math.random() - .5) * .3 });
     }
+    this.wake();
   }
 
   show(seconds = 4, perSecond = 3) {
@@ -83,6 +102,7 @@ export class Fireworks {
       } else { ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 7); ctx.fill(); }
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    requestAnimationFrame(tt => this.loop(tt));
+    if (this.parts.length || this.rockets.length || this._ambient > 0) requestAnimationFrame(tt => this.loop(tt));
+    else { this.running = false; this.c.style.visibility = 'hidden'; }
   }
 }

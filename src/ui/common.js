@@ -41,16 +41,21 @@ export function patch(el, html) {
   return true;
 }
 
-let wakeLock = null;
-export async function keepAwake() {
+// Scherm aan houden: alleen zolang het nodig is, want het scherm is de grootste stroomverbruiker.
+let wakeLock = null, wantAwake = false;
+export async function setAwake(on) {
+  wantAwake = !!on;
   try {
-    if ('wakeLock' in navigator && !wakeLock) {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => { wakeLock = null; });
-    }
+    if (wantAwake) {
+      if (!('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') return;
+      const l = await navigator.wakeLock.request('screen');
+      if (!wantAwake || wakeLock) { l.release(); return; }
+      wakeLock = l;
+      l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; });
+    } else if (wakeLock) { const l = wakeLock; wakeLock = null; await l.release(); }
   } catch { /* niet ondersteund */ }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wakeLock === null && window.__wantAwake) keepAwake(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantAwake) setAwake(true); });
 
 export function params() { return new URLSearchParams(location.search); }
 

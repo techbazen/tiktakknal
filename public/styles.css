@@ -379,3 +379,14 @@ button.chip.on { color: #fff3cf; }
 .pic-parent b { color: var(--text); }
 .pic-actions { display: flex; gap: 10px; } .pic-actions .btn { flex: 1; font-size: .95rem; }
 @keyframes picIn { from { transform: scale(.6) rotate(-4deg); opacity: 0 } to { transform: none; opacity: 1 } }
+/* Hulpje voor de uitlegger en voor wie het begrip bedoeld is */
+.term .hulp { display: block; font-size: .68em; font-weight: 400; line-height: 1.25; color: #ffe3a1; margin-top: 4px; }
+.term .cat b { color: var(--cyan); font-weight: 600; }
+.awake { display: block; width: 100%; background: none; border: 0; color: var(--muted); font: inherit; font-size: .85rem; padding: 12px 6px; cursor: pointer; text-align: center; }
+/* Accu: op telefoons geen bewegende achtergrond, vervaging of eindeloze animaties, en een donkere achtergrond (zuinig op OLED) */
+body.phone { background: radial-gradient(130% 380px at 50% 0, #26114f, transparent) no-repeat #090920; }
+body.phone::before { animation: none; opacity: .5; position: absolute; }
+body.phone .panel, body.phone .overlay { backdrop-filter: none; }
+body.phone .startbtn { animation-iteration-count: 5; }
+body.phone .timebar > div { transition: none; }
+.ph .guess-count { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; letter-spacing: 0; }

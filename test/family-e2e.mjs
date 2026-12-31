@@ -54,7 +54,7 @@ for (; turns < 50; turns++) {
   for (const c of t.card) {
     check(!seen.has(c.id), `herhaald: ${c.t}`); seen.add(c.id);
     const full = catBy[c.c].terms.find(x => x.id === c.id);
-    if (full) check(knows(d, full, catBy[c.c]) && gs.some(g => knows(g, full, catBy[c.c])), `onbekend: ${c.t}`);
+    if (full) check((knows(d, full, catBy[c.c]) || c.h) && gs.some(g => knows(g, full, catBy[c.c])), `onbekend: ${c.t}`);
   }
   console.log(`${String(turns + 1).padStart(2)}. ${d.name} → ${gs.map(g => g.name).join(', ')}: ${t.card.map(c => c.t + (c.e ? ' ' + c.e : '')).join(' · ')}`);
   const p = phones[d.id];
