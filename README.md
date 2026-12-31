@@ -27,7 +27,7 @@ Heeft iemand die aan de beurt is geen telefoon (bijv. opa)? Dan verschijnt op al
 - Volwassenen: 30 seconden en 5 begrippen. Kinderen krijgen meer tijd: Nolan 90 s, Lune 60 s, Max (8) 45 s, Noa (11) 40 s.
 - Kinderen die nog niet lezen (jonger dan 8) zien **steeds één groot plaatje**. Geraden? Tik op het plaatje en het volgende verschijnt.
   De plaatjes laten precies zien wat het woord is: dieren, eten, voertuigen, familie, kleuren, vormen en getallen (Nolan 1–5, Lune 1–10).
-- **Jouw thema's worden áán jou gevraagd** (🎯): een teamgenoot legt uit, jij raadt. Bij ruim 650 kennersbegrippen staat een
+- **Jouw thema's worden áán jou gevraagd** (🎯): een teamgenoot legt uit, jij raadt. Bij ruim 750 kennersbegrippen staat een
   hulpje 💡 voor de uitlegger (`src/data/hints.js`), zodat ook een leek een "undercut" kan uitleggen.
 - Algemene thema's, ook regionaal: **Eindhoven & Brabant** en **Typisch Nederland**. Aan of uit te zetten bij Instellingen → Thema's.
 - **Zuinig met de accu**: het scherm van een telefoon mag uit tot die speler aan de beurt is. Na ontgrendelen is de telefoon
