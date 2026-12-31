@@ -2,7 +2,7 @@
 import { Game, createState, newCode, cleanPlayer } from '../engine/game.js';
 import { buildCategories } from '../engine/cards.js';
 import { CATEGORIES, GROUP_LABELS } from '../data/terms.js';
-import { DEFAULT_PLAYERS, DEFAULT_SETTINGS, AVATARS, isKid } from '../data/defaults.js';
+import { DEFAULT_PLAYERS, DEFAULT_SETTINGS, AVATARS, FAMILIES, isKid } from '../data/defaults.js';
 import { connectHost } from '../net.js';
 import { $, esc, store, deviceId, toast, patch, params, teamStyle, fmtSecs, dieFaceHTML, joinNames, uid } from './common.js';
 import { Sound, turnLine, joinLine, teamLine, winTeamLine } from './audio.js';
@@ -11,6 +11,10 @@ import { qrSVG } from './qr.js';
 
 const LVL_LABELS = { 1: 'Niveau 1 · peuter (met plaatje)', 2: 'Niveau 2 · kleuter (met plaatje)', 3: 'Niveau 3 · algemeen', 4: 'Niveau 4 · kenner / pittig' };
 const C = 2 * Math.PI * 45;
+
+// Vooraf ingesproken naamclip alleen gebruiken als de speler nog zo heet
+const NAMED = new Map(FAMILIES.flatMap(f => f.players).map(p => [p.id, p.name]));
+const nameClip = (prefix, pid, name) => (NAMED.get(pid) === name ? prefix + pid : null);
 
 // ───────── Configuratie (bewaard op dit apparaat) ─────────
 function loadConfig() {
@@ -199,7 +203,7 @@ export function startTV(root) {
         case 'joined': {
           ui.popUntil[e.pid] = performance.now() + 900;
           sound.sfx('pop');
-          if (!isBusy()) sound.say('join_' + e.pid, joinLine(e.name));
+          if (!isBusy()) sound.say(nameClip('join_', e.pid, e.name), joinLine(e.name));
           fx.burst(innerWidth * (0.55 + Math.random() * 0.4), innerHeight * (0.25 + Math.random() * 0.3), null, 50, 0.8);
           break;
         }
@@ -209,7 +213,7 @@ export function startTV(root) {
           ui.firstSeen.delete('roll'); ui.cdLast = null; ui.secLast = null;
           sound.sfx('drum');
           sound.say('team_' + e.team, teamLine(tm?.name || 'Het volgende team'));
-          sound.say('turn_' + e.describer, turnLine(e.name, e.kid));
+          sound.say(nameClip('turn_', e.describer, e.name), turnLine(e.name, e.kid));
           if (game.s.settings.die) sound.say(e.dieApplies ? 'die' + e.die : 'dieKid');
           break;
         }
@@ -299,7 +303,8 @@ export function startTV(root) {
       </div>
       <div class="lobby-right">
         <div class="row"><h2>Wie doen er mee? 🎉</h2><span class="grow"></span><span class="muted">${ps.filter(p => game.isOnline(p.id)).length} van ${ps.length} ingelogd</span></div>
-        <div class="player-grid">${ps.map(pcardHTML).join('')}</div>
+        <div class="fam-row">${famChips('family')}</div>
+        <div class="player-grid ${ps.length > 8 ? 'many' : ''}">${ps.map(pcardHTML).join('')}</div>
         <div class="lobby-tip">Kinderen zonder telefoon? Een ouder tikt ze erbij aan op de eigen telefoon. Niet iedereen hoeft ingelogd te zijn: wie aan de beurt is zonder telefoon, kan op elk toestel worden overgenomen.</div>
         <div class="lobby-actions">
           <button class="btn ghost" data-act="rules">📜 Uitleg</button>
@@ -311,6 +316,15 @@ export function startTV(root) {
     </div>`;
   }
 
+  function famKey() {
+    const ids = game.s.order.slice().sort().join();
+    return FAMILIES.find(f => f.players.map(p => p.id).sort().join() === ids)?.key || '';
+  }
+  function famChips(act) {
+    const cur = famKey();
+    return FAMILIES.map(f => `<button class="chip click ${act === 'family' && cur === f.key ? 'on' : ''}" data-act="${act}" data-key="${f.key}">${f.emoji} ${esc(f.label)} <small class="muted">${f.players.length}</small></button>`).join('');
+  }
+
   function pcardHTML(p) {
     const on = game.isOnline(p.id);
     const claimed = p.devs.length > 0;
@@ -318,7 +332,7 @@ export function startTV(root) {
     const icons = p.interests.map(k => catMeta(k)?.icon).filter(Boolean).slice(0, 5).join('');
     const st = on ? '📱 ingelogd' : claimed ? '💤 telefoon slaapt' : isKid(p.age) ? '🧸 via een ouder' : 'nog niet ingelogd';
     return `<div class="pcard panel ${on ? 'on' : ''} ${pop ? 'pop' : ''}">
-      ${isKid(p.age) ? `<span class="kidtime">⏱ ${p.time}s</span>` : ''}
+      ${p.time > 30 ? `<span class="kidtime">⏱ ${p.time}s</span>` : ''}
       <div class="avatar">${esc(p.avatar)}</div>
       <div class="nm">${esc(p.name)}</div>
       <div class="st">${st}</div>
@@ -336,7 +350,7 @@ export function startTV(root) {
       <div class="teams-row" style="grid-template-columns:repeat(${teams.length},minmax(0,1fr))">
         ${teams.map(t => `<div class="team-col panel" style="${teamStyle(t)}">
           <h3>${t.emoji} ${esc(t.name)}</h3>
-          ${t.members.map(id => game.player(id)).filter(Boolean).map(p => `<div class="member" data-act="cycle" data-pid="${p.id}"><span class="avatar">${esc(p.avatar)}</span>${esc(p.name)}${isKid(p.age) ? `<span class="kid-tag">⏱ ${p.time}s · ${p.terms} plaatjes</span>` : `<span class="kid-tag muted">${game.isOnline(p.id) ? '📱' : ''}</span>`}</div>`).join('')}
+          ${t.members.map(id => game.player(id)).filter(Boolean).map(p => `<div class="member" data-act="cycle" data-pid="${p.id}"><span class="avatar">${esc(p.avatar)}</span>${esc(p.name)}${p.time > 30 ? `<span class="kid-tag">⏱ ${p.time}s · ${p.terms} ${isKid(p.age) ? 'plaatjes' : 'begrippen'}</span>` : `<span class="kid-tag muted">${game.isOnline(p.id) ? '📱' : ''}</span>`}</div>`).join('')}
           <div class="grow"></div><div class="muted" style="font-size:.85em">${t.members.length} spelers</div>
         </div>`).join('')}
       </div>
@@ -377,7 +391,7 @@ export function startTV(root) {
           <div class="hint">legt uit aan ${esc(joinNames(guessers.map(g => g.name)))}</div>
           ${dieOn ? `<div class="die-wrap"><div class="die ${roll ? 'roll' : ''}">${dieFaceHTML(t.die)}</div></div><div class="die-label ${roll ? 'hidden' : ''}">${dieLbl}</div>` : ''}
           <div class="next-up">${game.isOnline(t.describer)
-            ? `📱 ${esc(d.name)}, druk op <b>START</b> op je telefoon · ${fmtSecs(t.time)} sec · ${t.card.length} ${kid ? 'plaatjes' : 'begrippen'}`
+            ? `📱 ${esc(d.name)}, druk op <b>START</b> op je telefoon · ${t.time} sec · ${t.card.length} ${kid ? 'plaatjes' : 'begrippen'}`
             : `<div class="kidhint" style="font-size:1em">📱 ${esc(d.name)} heeft geen telefoon verbonden. Open het spel op een telefoon en tik op <b>“Neem de beurt over”</b>.</div>`}</div>`;
       }
       case 'playing':
@@ -418,7 +432,7 @@ export function startTV(root) {
 
   function revealHTML(t, small) {
     const anim = fresh('reveal' + t.n, 1200);
-    return `<div class="reveal ${small ? 'small' : ''} ${anim ? '' : 'noanim'}">${t.card.map((c, i) => `<div class="term-tile ${t.ok[i] ? 'ok' : 'no'}" style="animation-delay:${i * 90}ms">${c.e ? `<span class="e">${c.e}</span>` : ''}${esc(c.t)}${t.ok[i] ? ' ✅' : ''}<span class="cat">${esc(catMeta(c.c)?.label || '')}</span></div>`).join('')}</div>`;
+    return `<div class="reveal ${small ? 'small' : ''} ${anim ? '' : 'noanim'}">${t.card.map((c, i) => `<div class="term-tile ${t.ok[i] ? 'ok' : 'no'}" style="animation-delay:${i * 90}ms">${c.e ? `<span class="e">${c.e}</span>` : ''}${esc(c.t)}${t.ok[i] ? ' ✅' : ''}<span class="cat">${esc(c.cl || catMeta(c.c)?.label || '')}</span></div>`).join('')}</div>`;
   }
 
   // Raketbaan: wordt één keer opgebouwd en daarna alleen bijgewerkt, zodat de raketten vliegen.
@@ -563,7 +577,7 @@ export function startTV(root) {
         <li>Uitleggen mag met woorden, gebaren en geluiden, maar zeg het woord (of een deel ervan) niet, niet spellen en niet vertalen.</li>
         <li>Tik een begrip aan zodra het geraden is. Alles geraden? Dan stopt de tijd meteen.</li>
         <li>${s.die ? 'De dobbelsteen haalt 0, 1 of 2 punten van je score af' + (s.kidsNoDie ? ', maar voor de kinderen telt hij niet.' : '.') : 'De dobbelsteen staat uit: alle goede antwoorden tellen.'}</li>
-        <li>Kinderen krijgen meer tijd en plaatjes${s.kidBonus ? ', en daarna een reken- of telbonus voor een extra punt!' : '.'}</li>
+        <li>Kinderen die nog niet lezen krijgen meer tijd en steeds één groot plaatje. Geraden? Tik op het plaatje voor het volgende${s.kidBonus ? ', en daarna een reken- of telbonus voor een extra punt!' : '.'}</li>
         <li>De kaarten passen bij de uitlegger én bij de raders: hobby's, algemene thema's en voor de kleintjes plaatjes.</li>
         <li>Wie het eerst <b>${s.target} punten</b> heeft, wint. ${s.midnight ? 'Om middernacht pauzeren we vanzelf voor de aftelling en het vuurwerk! 🎆' : ''}</li>
       </ol></div></div></div>`);
@@ -602,7 +616,7 @@ export function startTV(root) {
     }).join('');
     return `<p class="muted" style="margin-top:0">Spelers kunnen zich ook zelf toevoegen via hun telefoon. Tijd en aantal begrippen worden automatisch op de leeftijd afgestemd (kinderen krijgen meer tijd), maar zijn hier per speler aan te passen. Leeftijden blijven op dit scherm.</p>
       <table class="set-table"><tr><th></th><th>Naam</th><th>Leeftijd</th><th>Tijd (sec)</th><th>Begrippen</th><th>Interesses</th><th></th><th></th></tr>${rows}</table>
-      <div class="row" style="margin-top:10px"><button class="btn green" data-act="addPlayer">＋ Speler toevoegen</button><button class="btn ghost small" data-act="restorePlayers">↺ Standaardspelers terugzetten</button></div>`;
+      <div class="row" style="margin-top:10px"><button class="btn green" data-act="addPlayer">＋ Speler toevoegen</button><span class="grow"></span><span class="muted">↺ Standaard terugzetten:</span>${famChips('restorePlayers')}</div>`;
   }
 
   function themesTab() {
@@ -724,13 +738,18 @@ export function startTV(root) {
         setTimeout(() => { const i = document.querySelector(`tr[data-pid="${p.id}"] input.nm`); i?.focus(); i?.select(); }, 30);
         break;
       }
-      case 'restorePlayers': confirmBox('De standaardspelers terugzetten? Extra spelers worden verwijderd.', () => {
-        const keep = Object.fromEntries(game.players.map(p => [p.id, p]));
-        game.s.players = {}; game.s.order = [];
-        for (const d of DEFAULT_PLAYERS) { const p = cleanPlayer({ ...d, devs: keep[d.id]?.devs || [] }); game.s.players[p.id] = p; game.s.order.push(p.id); }
-        if (game.s.teams.length) { if (game.s.phase === 'play' || game.s.phase === 'end') game.rematch(); game.autoTeams(game.s.teams.length); }
-        game.changed(); renderModal(); step();
-      }); break;
+      case 'restorePlayers': {
+        const f = FAMILIES.find(x => x.key === a.dataset.key) || FAMILIES[0];
+        confirmBox(`${f.label} terugzetten naar de standaard? Andere spelers en aanpassingen verdwijnen.`, () => { game.setPlayers(f.players, { fresh: true }); renderModal(); step(); });
+        break;
+      }
+      case 'family': {
+        const f = FAMILIES.find(x => x.key === a.dataset.key);
+        if (!f || famKey() === f.key) break;
+        const go = () => { game.setPlayers(f.players); sound.sfx('ding'); step(); };
+        if (game.s.phase === 'play') confirmBox(`Wisselen naar “${f.label}”? Het spel stopt en de teams worden opnieuw gemaakt.`, go); else go();
+        break;
+      }
       // thema's
       case 'toggleCat': {
         const k = a.dataset.key; const c = categories.find(x => x.key === k);

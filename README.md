@@ -13,6 +13,7 @@ De **TV is het hoofdscherm**, iedereen speelt met de **eigen telefoon** als spee
    Tip: zet de laptop aan de lader en druk op ⛶ voor volledig scherm.
 2. **Telefoons**: scan de QR-code op de TV (of open de site en vul de code van 5 tekens in).
    Tik op je naam. Speel je ook voor een kind zonder telefoon, tik dat kind er dan ook bij.
+   Kies boven de spelers op de TV wie er meedoen: **Onze familie** (7), **Gezin Dennis & Sanne** (4) of **Allemaal samen** (11).
 3. Klik op de TV op **Maak de teams** → controleer de teams (klik op een speler om te wisselen) → **Start het spel!**
 4. Wie aan de beurt is, ziet de begrippen op de eigen telefoon en drukt op **START**.
    Tik aan wat geraden is. Na de tijd: controleren → **Punten tellen**.
@@ -23,7 +24,9 @@ Heeft iemand die aan de beurt is geen telefoon (bijv. opa)? Dan verschijnt op al
 ## Spelregels (samengevat)
 
 - Teams om de beurt; één speler legt uit, de teamgenoten raden. Zeg het woord (of een deel) niet, niet spellen, niet vertalen.
-- Volwassenen: 30 seconden en 5 begrippen. Kinderen krijgen meer tijd en plaatjes (Nolan 90 s / 3 plaatjes, Lune 60 s / 4 plaatjes).
+- Volwassenen: 30 seconden en 5 begrippen. Kinderen krijgen meer tijd: Nolan 90 s, Lune 60 s, Max (8) 45 s, Noa (11) 40 s.
+- Kinderen die nog niet lezen (jonger dan 8) zien **steeds één groot plaatje**. Geraden? Tik op het plaatje en het volgende verschijnt.
+  De plaatjes laten precies zien wat het woord is: dieren, eten, voertuigen, familie, kleuren, vormen en getallen (Nolan 1–5, Lune 1–10).
 - De dobbelsteen haalt er 0, 0, 1, 1, 2 of 2 punten af. Voor kinderen telt hij niet.
 - Na een kinderbeurt volgt een tel- of rekenbonus (+1 punt).
 - Wie het eerst 30 punten heeft, wint (instelbaar).
@@ -43,7 +46,7 @@ via ⚙️ op de TV; spelers kunnen zichzelf ook via hun telefoon toevoegen.
 - Statische site (GitHub Pages), geen eigen server nodig.
 - Realtime via publieke MQTT-brokers (EMQX, HiveMQ, Mosquitto als reserve). Alles wat over de lijn gaat is
   end-to-end versleuteld (AES-GCM, sleutel afgeleid van de spelcode). De TV is de enige bron van waarheid.
-- Stem: ElevenLabs (stem “Hugo”), 62 vooraf opgenomen zinnen + 5 geluidseffecten in `public/audio/`.
+- Stem: ElevenLabs (stem “Hugo”), 70 vooraf opgenomen zinnen + 5 geluidseffecten in `public/audio/`.
   Voor nieuwe namen valt het spel terug op de spraak van de browser.
 
 ```bash
@@ -51,6 +54,8 @@ npm install
 npm test            # unit-tests van kaarten en spelmotor
 npm run build       # bouwt dist/
 node test/e2e.mjs   # volledige test met 7 spelers in de browser (lokale broker)
+node test/family-e2e.mjs # heel potje met Dennis, Sanne, Noa en Max
+npm run e2e:snel    # drie testpotjes tegelijk
 node test/serve.mjs # lokaal spelen: http://localhost:8080/?tv&broker=ws://localhost:8080/mqtt
 ```
 

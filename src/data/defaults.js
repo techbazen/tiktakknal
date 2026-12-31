@@ -11,6 +11,21 @@ export const DEFAULT_PLAYERS = [
   { id: 'roel', name: 'Roel', age: 44, avatar: '🤖', interests: ['technologie', 'ai', 'games', 'films_series', 'computers'] }
 ];
 
+// Tweede gezin (interesses zijn een eerste inschatting: aan te passen op de TV of de eigen telefoon)
+export const FAMILY_2 = [
+  { id: 'dennis', name: 'Dennis', age: 43, avatar: '🧔', interests: ['voetbal', 'sport', 'technologie', 'films_series'] },
+  { id: 'sanne', name: 'Sanne', age: 40, avatar: '👱‍♀️', interests: ['reizen', 'muziek', 'boeken', 'natuur'] },
+  { id: 'noa', name: 'Noa', age: 11, avatar: '🦄', interests: ['dieren', 'muziek', 'films_series', 'tekenen'] },
+  { id: 'max', name: 'Max', age: 8, avatar: '⚽', interests: ['voetbal', 'games', 'dieren', 'bouwen'] }
+];
+
+// Kies op het hoofdscherm welk gezelschap er speelt
+export const FAMILIES = [
+  { key: 'familie', label: 'Onze familie', emoji: '🏡', players: DEFAULT_PLAYERS },
+  { key: 'dennis', label: 'Gezin Dennis & Sanne', emoji: '🏠', players: FAMILY_2 },
+  { key: 'samen', label: 'Allemaal samen', emoji: '🎉', players: [...DEFAULT_PLAYERS, ...FAMILY_2] }
+];
+
 export const TEAM_PRESETS = [
   { name: 'De Oliebollen', emoji: '🍩', color: '#ffb703' },
   { name: 'De Vuurpijlen', emoji: '🚀', color: '#ff4d8d' },
@@ -39,6 +54,7 @@ export function defaultTimeFor(age) {
   if (age <= 3) return 90;
   if (age <= 6) return 60;
   if (age <= 9) return 45;
+  if (age <= 12) return 40;
   return 30;
 }
 export function defaultTermsFor(age) {
@@ -47,3 +63,4 @@ export function defaultTermsFor(age) {
   return 5;
 }
 export function isKid(age) { return age < 8; }
+export function isYouth(age) { return age >= 8 && age < 13; }

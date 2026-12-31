@@ -67,6 +67,14 @@
   "sfx_fanfare": "sfx_fanfare.mp3",
   "sfx_drum": "sfx_drum.mp3",
   "sfx_buzzer": "sfx_buzzer.mp3",
-  "sfx_ding": "sfx_ding.mp3"
+  "sfx_ding": "sfx_ding.mp3",
+  "turn_dennis": "turn_dennis.mp3",
+  "join_dennis": "join_dennis.mp3",
+  "turn_sanne": "turn_sanne.mp3",
+  "join_sanne": "join_sanne.mp3",
+  "turn_noa": "turn_noa.mp3",
+  "join_noa": "join_noa.mp3",
+  "turn_max": "turn_max.mp3",
+  "join_max": "join_max.mp3"
  }
 }

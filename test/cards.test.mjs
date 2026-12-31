@@ -56,7 +56,7 @@ for (const [label, teams] of [
         assert.ok(knows(d, full, catBy[t.c]), `${d.name} moet "${t.t}" kennen`);
         assert.ok(guessers.some(g => knows(g, full, catBy[t.c])), `iemand moet "${t.t}" kunnen raden`);
         if (d.age <= 3) assert.ok(t.l <= 2 && t.e, `peuterkaart met plaatje: ${t.t}`);
-        if (d.age < 8) assert.ok(t.l <= 2, `kinderkaart: ${t.t}`);
+        if (d.age < 8) assert.ok(t.l <= 2 && t.c.startsWith('pl_'), `kinderkaart komt uit de plaatjesset: ${t.t}`);
         if (d.age >= 12) assert.ok(t.l >= 3 || guessers.some(g => g.age < 8), `volwassen kaart is niet te kinderachtig: ${t.t}`);
       }
       if (d.age >= 12 && guessers.some(g => g.age >= 12)) {

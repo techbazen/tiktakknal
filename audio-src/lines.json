@@ -54,6 +54,14 @@
   "join_nolan": "Nolan is erbij!",
   "turn_roel": "Roel, jij mag uitleggen!",
   "join_roel": "Roel is erbij!",
+  "turn_dennis": "Dennis, jij mag uitleggen!",
+  "join_dennis": "Dennis is erbij!",
+  "turn_sanne": "Sanne, jij mag uitleggen!",
+  "join_sanne": "Sanne is erbij!",
+  "turn_noa": "Noa, jij mag uitleggen!",
+  "join_noa": "Noa is erbij!",
+  "turn_max": "Max, jij mag uitleggen!",
+  "join_max": "Max is erbij!",
   "team_t1": "De Oliebollen zijn aan de beurt!",
   "win_t1": "De Oliebollen hebben gewonnen! Gefeliciteerd!",
   "team_t2": "De Vuurpijlen zijn aan de beurt!",
@@ -135,6 +143,16 @@
    "win_t3",
    "team_t4",
    "win_t4"
+  ],
+  [
+   "turn_dennis",
+   "join_dennis",
+   "turn_sanne",
+   "join_sanne",
+   "turn_noa",
+   "join_noa",
+   "turn_max",
+   "join_max"
   ]
  ]
 }

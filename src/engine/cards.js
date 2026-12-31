@@ -1,6 +1,7 @@
 // Kaartgenerator: stelt per beurt een kaart samen die past bij de uitlegger én
 // zijn of haar teamgenoten. Pure functies, zodat alles los te testen is.
 import { CATEGORIES } from '../data/terms.js';
+import { PICTURES, BASICS, INTEREST_PICTURES } from '../data/pictures.js';
 
 const PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
 
@@ -19,13 +20,14 @@ export function parseTerm(raw, catKey, level) {
     // alleen een emoji: niet bruikbaar
     return null;
   }
-  let m = false, v = false;
-  while (/[*^]$/.test(s)) {
-    if (s.endsWith('*')) m = true; else v = true;
+  // * = modern (onbekend bij 60+), ^ = van vroeger (onbekend onder 45), ~ = niets voor kinderen onder 13
+  let m = false, v = false, a = false;
+  while (/[*^~]$/.test(s)) {
+    if (s.endsWith('*')) m = true; else if (s.endsWith('^')) v = true; else a = true;
     s = s.slice(0, -1).trim();
   }
   if (!s) return null;
-  return { id: catKey + ':' + norm(s), t: s, e, c: catKey, l: level, m, v };
+  return { id: catKey + ':' + norm(s), t: s, e, c: catKey, l: level, m, v, a };
 }
 
 // Zet de categorie-definities (eventueel met aanpassingen van de spelleider) om naar
@@ -64,15 +66,21 @@ export function knowledgeSet(p) {
   return s;
 }
 
+// Algemene thema's waarvan kinderen van 10-12 jaar niveau 3 al kennen (landen, vakantie, sport, in huis, oud & nieuw)
+const EVERYDAY_L3 = new Set(['landen', 'reizen', 'sport', 'huishouden', 'oudnieuw']);
+// Thema's waarvan niveau 3 vooral volwassenen-kennis is (oude films, BN'ers, hoofdsteden): onder 12 alleen niveau 2
+const KID_L3_SKIP = new Set(['films_series', 'beroemdheden', 'hoofdsteden']);
+
 export function knows(p, t, cat, ks = knowledgeSet(p)) {
   const inter = ks.has(t.c);
   let l = t.l;
   const modernMiss = t.m && p.age >= 60 && !inter;
-  const vintageMiss = t.v && p.age < 45 && !inter;
-  if (modernMiss || vintageMiss) l = Math.max(l, 4);
+  const vintageMiss = t.v && (p.age < 13 || (p.age < 45 && !inter));
+  const adultMiss = t.a && p.age < 13;
+  if (modernMiss || vintageMiss || adultMiss) l = Math.max(l, 4);
   if (l <= 1) return p.age >= 2;
   if (l === 2) return p.age >= 5 || (p.age >= 3 && inter);
-  if (l === 3) return p.age >= 12 || (p.age >= 8 && inter);
+  if (l === 3) return p.age >= 12 || (p.age >= 8 && inter && !KID_L3_SKIP.has(t.c)) || (p.age >= 10 && EVERYDAY_L3.has(t.c));
   if (p.age < 12) return false;
   if (inter) return true;
   // Pittige algemene kennis: voor alle volwassenen (tenzij te modern/vintage)
@@ -176,17 +184,8 @@ export function makeCard(o) {
   const allKeys = enabled.map(c => c.key);
   const interestKeys = (p) => (p.interests || []).filter(k => catByKey[k]);
 
-  if (kidDesc) {
-    // Kinderkaart: plaatjes-niveau. Eén eigen interesse, één familielid, rest gemengd.
-    const lv = describer.age <= 3 ? [1, 2] : [1, 2];
-    take(interestKeys(describer).filter(k => k !== 'familie'), { levels: lv });
-    if (chosen.length < n && catByKey.familie) take(['familie'], { levels: lv });
-    let guard = 0;
-    while (chosen.length < n && guard++ < 20) {
-      const pool = rng() < 0.5 ? interestKeys(describer) : allKeys;
-      if (!take(pool, { levels: lv })) take(allKeys, { levels: lv });
-    }
-  } else if (guessers.length && guessers.every(g => g.age < 8)) {
+  if (kidDesc) return kidCard({ describer, categories: enabled, used, rng, n });
+  if (guessers.length && guessers.every(g => g.age < 8)) {
     // Volwassene legt uit aan alleen kinderen: kindvriendelijke kaart, maar wel gemengd.
     const minGeneral = n >= 4 ? 2 : 1;
     for (const gi of shuffle(guessers.map((g, i) => i), rng)) {
@@ -200,8 +199,11 @@ export function makeCard(o) {
   } else {
     const minGeneral = n >= 4 ? 2 : 1;
     const personalMax = Math.max(1, n - minGeneral);
+    // Jonge uitlegger (8-12) of alleen jonge raders: ook niveau 2 (met plaatje) erbij
+    const youngCard = describer.age < 13 || (guessers.length > 0 && guessers.every(g => g.age < 13));
+    const fill = youngCard ? [2, 3] : [3, 4];
     // 1) iets uit de eigen interesses van de uitlegger
-    take(interestKeys(describer), { levels: [3, 4] }, t => (t.l === 4 ? 1.2 : 1));
+    take(interestKeys(describer), { levels: youngCard ? [2, 3, 4] : [3, 4] }, t => (t.l === 4 ? 1.2 : t.l === 2 ? 0.6 : 1));
     // 2) iets voor teamgenoten: eerst kinderen, dan de rest
     const order = shuffle(guessers.map((g, i) => i), rng).sort((a, b) => (guessers[a].age < 8 ? -1 : 0) - (guessers[b].age < 8 ? -1 : 0));
     for (const gi of order) {
@@ -217,12 +219,41 @@ export function makeCard(o) {
     const l4w = L4_GENERAL[difficulty] ?? 0.35;
     let guard = 0;
     while (chosen.length < n && guard++ < 20) {
-      if (!take(generalKeys, { levels: l4w > 0 ? [3, 4] : [3] }, t => (t.l === 4 ? l4w : 1))) {
-        if (!take(allKeys, { levels: [3, 4] })) break;
+      const lv = youngCard ? fill : (l4w > 0 ? [3, 4] : [3]);
+      if (!take(generalKeys, { levels: lv }, t => (t.l === 4 ? l4w : t.l === 2 ? 0.8 : 1))) {
+        if (!take(allKeys, { levels: fill })) break;
       }
     }
   }
   return shuffle(chosen, rng).map(t => ({ id: t.id, t: t.t, e: t.e, c: t.c, l: t.l }));
+}
+
+// ───────────── Kaart voor een kind dat nog niet leest ─────────────
+// Alleen plaatjes die precies laten zien wat het woord is: één kleur/getal/vorm/familielid,
+// één ding uit de eigen interesses en verder afwisselend uit de andere groepen.
+export function kidCard({ describer, categories = [], used = new Set(), rng = Math.random, n = 3 }) {
+  const max = describer.age < 5 ? 1 : 2;
+  // Zelfgemaakte thema's (met plaatje) van de spelleider doen ook mee
+  const own = categories.filter(c => c.custom).flatMap(c => c.terms.filter(t => t.e && t.l <= max).map(t => ({ ...t, cl: c.label })));
+  const all = [...PICTURES.filter(p => p.l <= max), ...own];
+  const likes = new Set((describer.interests || []).flatMap(k => INTEREST_PICTURES[k] || []));
+  const chosen = [];
+  const take = (pred) => {
+    for (const allowUsed of [false, true]) {
+      const cands = all.filter(p => pred(p) && (allowUsed || !used.has(p.id)) && !chosen.some(c => c.id === p.id || c.c === p.c));
+      if (!cands.length) continue;
+      const groups = [...new Set(cands.map(p => p.c))];
+      const g = groups[Math.floor(rng() * groups.length)];
+      const t = pickWeighted(cands.filter(p => p.c === g), p => (p.l === max ? 1.4 : 1), rng);
+      if (t) { chosen.push(t); return true; }
+    }
+    return false;
+  };
+  take(p => BASICS.includes(p.c));
+  if (chosen.length < n) take(p => !BASICS.includes(p.c) && (likes.has(p.c) || likes.has(p.t)));
+  while (chosen.length < n && take(p => !BASICS.includes(p.c)));
+  while (chosen.length < n && take(() => true));
+  return shuffle(chosen, rng).map(({ id, t, e, c, l, cl, k, val }) => (k ? { id, t, e, c, l, cl, k, val } : { id, t, e, c, l, cl }));
 }
 
 // ───────────── Kinderbonus ─────────────

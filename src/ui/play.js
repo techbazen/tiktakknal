@@ -209,15 +209,15 @@ export function startPlayer(root) {
           ${shared ? `<p style="font-size:1.2rem;margin:.6em 0 0">👉 Geef de telefoon aan <b>${esc(d.name)}</b></p>` : ''}
           <div class="avatar" style="margin-top:10px">${esc(d.avatar)}</div>
           <h1>${esc(d.name)}, jij bent aan de beurt!</h1>
-          <p class="muted">${kid ? 'Kijk naar de plaatjes en vertel wat je ziet!' : `Leg uit aan ${esc(joinNames(guessers.map(g => g.name)))}.`}<br>⏱ ${fmtSecs(t.time)} seconden · ${t.count} ${kid ? 'plaatjes' : 'begrippen'}<br>${dieTxt}</p>
+          <p class="muted">${kid ? 'Je ziet steeds één plaatje. Vertel erover of doe het na! Geraden? Tik op het plaatje.' : `Leg uit aan ${esc(joinNames(guessers.map(g => g.name)))}.`}<br>⏱ ${t.time} seconden · ${t.count} ${kid ? 'plaatjes' : 'begrippen'}<br>${dieTxt}</p>
           <button class="btn gold startbtn" data-act="start">START ▶</button>
-          <p class="rule-hint">Niet het woord zelf zeggen · niet spellen · niet vertalen</p></div>`;
+          <p class="rule-hint">${kid ? 'Niet verklappen wat het is! 🤫 Een grote mag helpen.' : 'Niet het woord zelf zeggen · niet spellen · niet vertalen'}</p></div>`;
       }
       case 'playing': {
-        const k = kid ? `kid n${t.card.length}` : '';
+        if (kid) return pictureHTML(t);
         return `${timebarHTML(t)}
           <div id="pcd"></div>
-          <div class="terms ${k}" id="terms">${t.card.map((c, i) => termHTML(c, i, okOf(t, i))).join('')}</div>
+          <div class="terms" id="terms">${t.card.map((c, i) => termHTML(c, i, okOf(t, i))).join('')}</div>
           <button class="btn ghost" data-act="finish" style="margin-top:6px">⏹ Klaar, stop de tijd</button>
           <p class="rule-hint">Tik een begrip aan zodra het geraden is ✅</p>`;
       }
@@ -254,8 +254,39 @@ export function startPlayer(root) {
     return `<div class="timebar ${shown <= 10 ? 'warn' : ''}" id="tbar"><div style="width:${(100 * shown / t.time).toFixed(1)}%"></div></div><div class="timetxt" id="ttxt">${fmtSecs(shown)}</div>`;
   }
 
+  // ───── Kinderen die nog niet lezen: één groot plaatje tegelijk ─────
+  // Tikken = geraden, dan komt het volgende plaatje. Overgeslagen plaatjes komen achteraan.
+  let pics = { n: -1, skipped: [], lock: 0, last: '' };
+  function currentPic(t) {
+    if (pics.n !== t.n) pics = { n: t.n, skipped: [], lock: 0, last: '' };
+    const open = t.card.map((_, i) => i).filter(i => !okOf(t, i));
+    open.sort((a, b) => (pics.skipped.lastIndexOf(a) - pics.skipped.lastIndexOf(b)) || (a - b));
+    return { cur: open.length ? open[0] : -1, open: open.length };
+  }
+  function visualHTML(c) {
+    if (c.k === 'kleur') return `<span class="swatch" style="background:${esc(c.val)}"></span>`;
+    if (c.k === 'getal') return `<span class="digit">${Number(c.val)}</span><span class="dots">${'<i></i>'.repeat(Number(c.val))}</span>`;
+    if (c.k === 'vorm') {
+      const g = { rond: '<circle cx="50" cy="50" r="42"/>', vierkant: '<rect x="10" y="10" width="80" height="80" rx="4"/>', driehoek: '<path d="M50 8 94 88H6Z"/>',
+        hart: '<path d="M50 90C-20 45 15 0 50 28 85 0 120 45 50 90Z"/>', ster: '<path d="M50 5 63 38 98 40 71 62 80 96 50 77 20 96 29 62 2 40 37 38Z"/>' }[c.val] || '';
+      return `<svg class="shape" viewBox="0 0 100 100">${g}</svg>`;
+    }
+    return `<span class="em">${c.e || '❓'}</span>`;
+  }
+  function pictureHTML(t) {
+    const { cur, open } = currentPic(t);
+    const stars = `<div class="pic-stars">${t.card.map((_, i) => `<span>${okOf(t, i) ? '⭐' : '<i></i>'}</span>`).join('')}</div>`;
+    if (cur < 0) return `${timebarHTML(t)}<div id="pcd"></div>${stars}<div class="bigpic done"><span class="em">🎉</span></div>`;
+    const c = t.card[cur]; const key = t.n + ':' + cur;
+    const isNew = pics.last !== key; pics.last = key;
+    return `${timebarHTML(t)}<div id="pcd"></div>${stars}
+      <button class="bigpic ${isNew ? 'in' : ''}" data-act="picOk" data-i="${cur}" aria-label="Geraden">${visualHTML(c)}</button>
+      <div class="pic-parent">Voor de ouder: <b>${esc(c.t)}</b> · geraden? Tik op het plaatje</div>
+      <div class="pic-actions">${open > 1 ? `<button class="btn ghost" data-act="picSkip" data-i="${cur}">⏭ Ander plaatje</button>` : ''}<button class="btn ghost" data-act="finish">⏹ Stoppen</button></div>`;
+  }
+
   function termHTML(c, i, ok) {
-    return `<button class="term ${ok ? 'ok' : ''}" data-act="mark" data-i="${i}">${c.e ? `<span class="e">${c.e}</span>` : ''}<span class="txt">${esc(c.t)}<span class="cat">${esc(catLabel(c.c))}</span></span><span class="chk">${ok ? '✓' : ''}</span></button>`;
+    return `<button class="term ${ok ? 'ok' : ''}" data-act="mark" data-i="${i}">${c.e ? `<span class="e">${c.e}</span>` : ''}<span class="txt">${esc(c.t)}<span class="cat">${esc(c.cl || catLabel(c.c))}</span></span><span class="chk">${ok ? '✓' : ''}</span></button>`;
   }
   const catLabel = k => (S.cats || []).find(c => c.key === k)?.label || '';
 
@@ -275,7 +306,7 @@ export function startPlayer(root) {
     if (t.state === 'bonus') {
       return `<div class="panel card bigmsg">${badge}<div class="ic">⭐</div><h1>Bonusvraag voor ${esc(d.name)}</h1><p class="muted">${esc(t.bonus.q)}</p></div>`;
     }
-    const cardList = t.card.length ? `<div class="terms">${t.card.map((c, i) => `<div class="term ro ${t.ok[i] ? 'ok' : ''}">${c.e ? `<span class="e">${c.e}</span>` : ''}<span class="txt">${esc(c.t)}<span class="cat">${esc(catLabel(c.c))}</span></span><span class="chk">${t.ok[i] ? '✓' : ''}</span></div>`).join('')}</div>` : '';
+    const cardList = t.card.length ? `<div class="terms">${t.card.map((c, i) => `<div class="term ro ${t.ok[i] ? 'ok' : ''}">${c.e ? `<span class="e">${c.e}</span>` : ''}<span class="txt">${esc(c.t)}<span class="cat">${esc(c.cl || catLabel(c.c))}</span></span><span class="chk">${t.ok[i] ? '✓' : ''}</span></div>`).join('')}</div>` : '';
     if (t.state === 'review') return `<div class="panel card center">${badge}<h1>Tijd is om! ⏰</h1><p class="muted">${esc(d.name)} telt de punten…</p></div>${cardList}`;
     if (t.state === 'scored') return `<div class="panel card bigmsg" style="${teamStyle(tm)}">${badge}<h1>+${t.total} voor ${esc(tm.name)}</h1></div>${cardList}`;
     return '';
@@ -386,6 +417,19 @@ export function startPlayer(root) {
         if (v) { const r = a.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, null, 30, 0.6); }
         break;
       }
+      case 'picOk': {
+        // Even op slot na een tik, zodat een enthousiaste dubbeltik niet het volgende plaatje goedrekent
+        if (!t || Date.now() < pics.lock) break;
+        const i = Number(a.dataset.i);
+        if (okOf(t, i)) break;
+        pics.lock = Date.now() + 700;
+        pendingOk[t.n + ':' + i] = { v: true, until: Date.now() + 3500 };
+        send('mark', { i, ok: true });
+        navigator.vibrate?.([30, 40, 60]);
+        const r = a.getBoundingClientRect(); fx.burst(r.left + r.width / 2, r.top + r.height / 2, null, 60, 0.9);
+        break;
+      }
+      case 'picSkip': if (t && Date.now() >= pics.lock) { pics.skipped.push(Number(a.dataset.i)); pics.lock = Date.now() + 400; } break;
       case 'finish': send('finish'); break;
       case 'confirm': send('confirm'); break;
       case 'bonus': send('bonus', { value: Number(a.dataset.v) }); break;

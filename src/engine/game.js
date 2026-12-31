@@ -1,7 +1,7 @@
 // Spelmotor die op het hoofdscherm (TV) draait. Het hoofdscherm is de enige bron van
 // waarheid: telefoons sturen opdrachten, de motor verwerkt ze en publiceert de stand.
 import { makeCard, makeBonus } from './cards.js';
-import { DEFAULT_SETTINGS, TEAM_PRESETS, defaultTimeFor, defaultTermsFor, isKid } from '../data/defaults.js';
+import { DEFAULT_SETTINGS, TEAM_PRESETS, defaultTimeFor, defaultTermsFor, isKid, isYouth } from '../data/defaults.js';
 
 export const DIE_FACES = [0, 0, 1, 1, 2, 2];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -92,6 +92,20 @@ export class Game {
     this.changed();
   }
 
+  // Hele spelerslijst vervangen (ander gezin). Bestaande spelers houden hun toestel en
+  // aanpassingen, tenzij fresh: dan worden ze teruggezet naar de standaard.
+  setPlayers(list, { fresh = false } = {}) {
+    const old = this.s.players;
+    const ps = list.map(d => old[d.id] && !fresh ? old[d.id] : cleanPlayer({ ...d, devs: old[d.id]?.devs || [] }));
+    this.s.players = Object.fromEntries(ps.map(p => [p.id, p]));
+    this.s.order = ps.map(p => p.id);
+    if (this.s.teams.length) {
+      if (this.s.phase === 'play' || this.s.phase === 'end') this.rematch();
+      this.autoTeams(this.s.teams.length);
+    }
+    this.changed();
+  }
+
   removePlayer(id) {
     if (!this.s.players[id]) return;
     delete this.s.players[id];
@@ -131,13 +145,15 @@ export class Game {
     count = Math.max(2, Math.min(4, count));
     const ps = this.players;
     const shuffle = a => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
+    const young = p => p.age < 13;
     const kids = shuffle(ps.filter(p => isKid(p.age))).sort((a, b) => a.age - b.age);
-    const seniors = shuffle(ps.filter(p => !isKid(p.age) && p.age >= 60));
-    const adults = shuffle(ps.filter(p => !isKid(p.age) && p.age < 60));
+    const youth = shuffle(ps.filter(p => isYouth(p.age))).sort((a, b) => a.age - b.age);
+    const seniors = shuffle(ps.filter(p => !young(p) && p.age >= 60));
+    const adults = shuffle(ps.filter(p => !young(p) && p.age < 60));
     const teams = TEAM_PRESETS.slice(0, count).map((t, i) => ({ id: 't' + (i + 1), ...t, members: [], score: 0, next: 0 }));
-    const weight = t => t.members.reduce((a, id) => a + (isKid(this.player(id).age) ? 0.5 : 1), 0);
+    const weight = t => t.members.reduce((a, id) => { const g = this.player(id).age; return a + (isKid(g) ? 0.5 : isYouth(g) ? 0.75 : 1); }, 0);
     const groupCount = (t, pred) => t.members.filter(id => pred(this.player(id))).length;
-    for (const [group, pred] of [[kids, p => isKid(p.age)], [seniors, p => !isKid(p.age) && p.age >= 60], [adults, () => true]]) {
+    for (const [group, pred] of [[kids, p => isKid(p.age)], [youth, young], [seniors, p => !young(p) && p.age >= 60], [adults, () => true]]) {
       for (const p of group) {
         const best = [...teams].sort((a, b) =>
           (a.members.length - b.members.length) || (groupCount(a, pred) - groupCount(b, pred)) || (weight(a) - weight(b)) || (this.rng() - 0.5))[0];
@@ -146,8 +162,8 @@ export class Game {
     }
     // Volgorde binnen een team: volwassene begint, kinderen niet direct na elkaar
     for (const t of teams) {
-      const ad = t.members.filter(id => !isKid(this.player(id).age));
-      const kd = t.members.filter(id => isKid(this.player(id).age));
+      const ad = t.members.filter(id => !young(this.player(id)));
+      const kd = t.members.filter(id => young(this.player(id)));
       const out = [];
       while (ad.length || kd.length) { if (ad.length) out.push(ad.shift()); if (kd.length) out.push(kd.shift()); }
       t.members = out;

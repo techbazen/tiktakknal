@@ -354,3 +354,28 @@ a { color: var(--gold); }
 body:has(.midnight) #fx { z-index: 46; }
 .midnight .msg, .midnight .n, .midnight .sub { position: relative; z-index: 1; }
 .die-wrap { margin-bottom: 3vh; }
+.fam-row { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.fam-row .chip { font-size: 1rem; padding: .45em .9em; }
+.fam-row small, .set-modal small { font-size: .8em; }
+.player-grid.many { font-size: .8em; }
+.player-grid.many .pcard .avatar { font-size: 2em; }
+button.chip { color: var(--text, #fff6e6); font-family: inherit; }
+button.chip.on { color: #fff3cf; }
+/* Kinderen: één groot plaatje tegelijk */
+.bigpic { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; width: 100%; height: min(54vh, 118vw); margin: 10px 0; padding: 0;
+  border: 4px solid rgba(255,255,255,.55); border-radius: 32px; background: linear-gradient(160deg, #fffdf6, #ffe9c4); cursor: pointer; font-family: inherit; touch-action: manipulation; overflow: hidden; }
+.bigpic:active { transform: scale(.97); }
+.bigpic.in { animation: picIn .45s cubic-bezier(.2,1.3,.4,1); }
+.bigpic.done { background: none; border-color: transparent; }
+.bigpic .em { font-size: min(38vh, 62vw); line-height: 1.1; }
+.bigpic .swatch { width: min(40vh, 66vw); height: min(40vh, 66vw); border-radius: 50%; border: 5px solid #cfc3ad; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.bigpic .shape { width: min(40vh, 66vw); height: min(40vh, 66vw); fill: #1f6fe5; }
+.bigpic .digit { font-size: min(32vh, 56vw); line-height: .95; font-weight: 700; color: #d9266b; }
+.bigpic .dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 190px; }
+.bigpic .dots i { width: 26px; height: 26px; border-radius: 50%; background: #1f6fe5; }
+.pic-stars { display: flex; justify-content: center; gap: 12px; font-size: 1.9rem; height: 2.3rem; align-items: center; }
+.pic-stars i { display: block; width: 1.3rem; height: 1.3rem; border-radius: 50%; border: 3px solid rgba(255,255,255,.35); }
+.pic-parent { text-align: center; color: var(--muted); font-size: .9rem; margin-bottom: 10px; }
+.pic-parent b { color: var(--text); }
+.pic-actions { display: flex; gap: 10px; } .pic-actions .btn { flex: 1; font-size: .95rem; }
+@keyframes picIn { from { transform: scale(.6) rotate(-4deg); opacity: 0 } to { transform: none; opacity: 1 } }

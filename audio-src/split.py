@@ -4,7 +4,9 @@ L = json.load(open('lines.json'))
 lines, batches = L['lines'], L['batches']
 OUT = '../public/audio'
 os.makedirs(OUT, exist_ok=True)
-manifest = {}
+import os.path
+only = [int(x) for x in sys.argv[1:]]
+manifest = json.load(open(f'{OUT}/manifest.json'))['clips'] if only and os.path.exists(f'{OUT}/manifest.json') else {}
 report = []
 
 def silences(path):
@@ -21,6 +23,7 @@ def dur(path):
     return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout)
 
 for b, keys in enumerate(batches):
+    if only and b not in only: continue
     src = f'raw/b{b}.mp3'
     segs = json.load(open(f'seg{b}.json'))['segs']
     assert len(segs) == len(keys), (b, len(segs), len(keys))

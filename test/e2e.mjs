@@ -2,6 +2,7 @@
 // via een lokale broker. Maakt screenshots in test/shots/ (of $SHOTS).
 //
 //   npm run build && node test/e2e.mjs
+//   Sneller, tegelijk: npm run e2e:snel
 //
 // Hans heeft geen telefoon (Toos neemt zijn beurt over), Roel speelt ook voor Nolan,
 // Lune speelt op een tablet, en halverwege komt oma Bep erbij met een nieuwe telefoon.
@@ -13,7 +14,10 @@ import { knows, buildCategories } from '../src/engine/cards.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const OUT = process.env.SHOTS || 'test/shots';
 mkdirSync(OUT, { recursive: true });
-const PORT = 8091;
+const PORT = Number(process.env.E2E_PORT || 8091);
+// SPECIALS=0: alleen een gewoon potje (zonder pauze, middernacht, herladen, enz.); TARGET=punten om te winnen
+const SPECIALS = process.env.SPECIALS !== '0';
+const TARGET = Number(process.env.TARGET || 0);
 const BASE = `http://localhost:${PORT}`;
 const B = encodeURIComponent(`ws://localhost:${PORT}/mqtt`);
 const cats = buildCategories();
@@ -122,13 +126,37 @@ check(s.teams.every(t => t.members.some(id => s.players[id].age >= 8)), 'elk tea
 check(Math.abs(s.teams[0].members.length - s.teams[1].members.length) <= 1, 'teams even groot');
 const kidTeams = ['lune', 'nolan'].map(k => s.teams.findIndex(t => t.members.includes(k)));
 check(kidTeams[0] !== kidTeams[1], 'Lune en Nolan zitten in verschillende teams');
+if (TARGET) await tv.evaluate(n => { window.__ttk.game.s.settings.target = n; window.__ttk.game.changed(); }, TARGET);
 await tv.click('[data-act=startGame]');
 await tv.waitForFunction(() => window.__ttk.game.s.phase === 'play');
 
 // ───── Spelen ─────
 const phoneFor = (st, pid) => Object.values(phones).find(p => st.players[pid]?.devs.includes(p.dev));
+// Kinderen: steeds precies één groot plaatje; tikken = geraden en dan het volgende
+async function playPictures(ctrl, tv, t, d) {
+  const n = t.card.length, seen = [];
+  for (let k = 0; k < n; k++) {
+    await ctrl.waitForFunction(k => document.querySelectorAll('.pic-stars span:not(:has(i))').length === k && document.querySelector('.bigpic[data-act=picOk]'), k, { timeout: 5000 });
+    check(await ctrl.locator('.bigpic').count() === 1 && await ctrl.locator('.term').count() === 0, `${d.name} ziet precies één plaatje`);
+    let i = Number(await ctrl.getAttribute('.bigpic', 'data-i'));
+    if (k === 0 && n > 1) { // overslaan: ander plaatje, deze komt achteraan terug
+      await sleep(500);
+      await shot(ctrl, `phone-07-kaart-kind-${d.id}`);
+      await ctrl.click('[data-act=picSkip]');
+      await ctrl.waitForFunction(old => Number(document.querySelector('.bigpic').dataset.i) !== old, i, { timeout: 3000 });
+      i = Number(await ctrl.getAttribute('.bigpic', 'data-i'));
+      await sleep(450);
+    }
+    check(!seen.includes(i), 'elk plaatje één keer'); seen.push(i);
+    if (k === 0) await ctrl.dblclick('.bigpic', { force: true }); else await ctrl.click('.bigpic', { force: true });
+    await tv.waitForFunction(k => window.__ttk.game.s.turn.ok.filter(Boolean).length >= k, k + 1, { timeout: 5000 });
+    await sleep(750);
+    const done = await tv.evaluate(() => window.__ttk.game.s.turn.ok.filter(Boolean).length);
+    check(done === k + 1, `dubbeltik telt maar één keer (${done} van ${k + 1})`);
+  }
+}
 const cardLog = [];
-let didTimeout = false, didPause = false, didMidnight = false, didReload = false, bepJoined = false, didTakeover = false, didAutoNext = false;
+let didTimeout = !SPECIALS, didPause = !SPECIALS, didMidnight = !SPECIALS, didReload = !SPECIALS, bepJoined = !SPECIALS, didTakeover = false, didAutoNext = !SPECIALS;
 let luneWrongDone = false;
 
 for (let turnNo = 1; turnNo <= 40; turnNo++) {
@@ -150,7 +178,7 @@ for (let turnNo = 1; turnNo <= 40; turnNo++) {
     const cat = catBy[c.c];
     check(knows(d, c, cat), `${d.name} kent "${c.t}" (${c.c}) waarschijnlijk niet`);
     check(guessers.some(g => knows(g, c, cat)), `niemand in het team van ${d.name} kent "${c.t}"`);
-    if (kid) check(!!c.e && c.l <= 2, `kinderkaart van ${d.name} heeft "${c.t}" zonder plaatje of te moeilijk`);
+    if (kid) check(c.c.startsWith('pl_') && !!c.e && c.l <= (d.age < 5 ? 1 : 2), `kinderkaart van ${d.name}: "${c.t}" komt niet uit de plaatjesset of is te moeilijk`);
   }
   if (kid) { check(!t.dieApplies, `dobbelsteen mag niet tellen voor ${d.name}`); check(t.time > 30, `${d.name} krijgt meer dan 30 seconden (${t.time})`); }
   else check(t.time === 30, `${d.name} heeft 30 seconden`);
@@ -204,12 +232,13 @@ for (let turnNo = 1; turnNo <= 40; turnNo++) {
   const others = Object.values(phones).filter(p => p !== ctrl);
   const guesserPage = others.find(p => guessers.some(g => g.devs.includes(p.dev)));
   const oppPage = others.find(p => !guessers.some(g => g.devs.includes(p.dev)));
-  for (let i = 0; i < plan; i++) {
+  if (kid) await playPictures(ctrl, tv, t, d);
+  else for (let i = 0; i < plan; i++) {
     await ctrl.click(`.term[data-i="${i}"]`);
     await sleep(250);
     if (i === 0) {
       await shot(tv, 'tv-09-tijd-loopt');
-      await shot(ctrl, kid ? `phone-07-kaart-kind-${d.id}` : 'phone-07-kaart-volwassene');
+      await shot(ctrl, 'phone-07-kaart-volwassene');
       if (guesserPage) await shot(guesserPage, 'phone-08-teamgenoot-raadt');
       if (oppPage) await shot(oppPage, 'phone-09-tegenstander-kijkt');
     }

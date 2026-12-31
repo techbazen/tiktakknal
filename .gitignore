@@ -4,3 +4,4 @@ test/shots/
 audio-src/raw/
 audio-raw/
 *.log
+test/*.log
