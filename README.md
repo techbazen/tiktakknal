@@ -3,9 +3,11 @@
 Een uitleg-en-raadspel voor oudejaarsavond met de hele familie (3 tot 99 jaar).
 De **TV is het hoofdscherm**, iedereen speelt met de **eigen telefoon** als speelkaart.
 
+▶ **Spelen:** https://techbazen.github.io/tiktakknal/ · **Hoofdscherm (TV):** https://techbazen.github.io/tiktakknal/?tv
+
 ## Zo speel je vanavond
 
-1. **Hoofdscherm**: open de site met `?tv` erachter in **Chrome op een laptop**.
+1. **Hoofdscherm**: open https://techbazen.github.io/tiktakknal/?tv in **Chrome op een laptop**.
    Klik op het scherm (zodat het geluid aan mag) en cast het tabblad naar de Chromecast:
    Chrome-menu ⋮ → **Casten…** → kies de TV → bron **Tabblad casten**. Het geluid gaat mee.
    Tip: zet de laptop aan de lader en druk op ⛶ voor volledig scherm.
