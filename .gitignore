@@ -1,0 +1,6 @@
+node_modules/
+dist/
+test/shots/
+audio-src/raw/
+audio-raw/
+*.log

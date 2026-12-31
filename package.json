@@ -1,0 +1,23 @@
+{
+  "name": "tiktakknal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "broker": "node test/broker.mjs",
+    "deploy": "./deploy.sh",
+    "e2e": "node test/e2e.mjs",
+    "serve": "node test/serve.mjs"
+  },
+  "dependencies": {
+    "mqtt": "^5.18.1",
+    "qrcode-generator": "^1.5.2"
+  },
+  "devDependencies": {
+    "aedes": "^0.51.3",
+    "esbuild": "^0.28.2",
+    "ws": "^8.23.4"
+  }
+}
