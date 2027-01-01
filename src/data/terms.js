@@ -15,7 +15,9 @@
 //        'interesse' = interessegebieden van volwassenen
 //        'kids' = interessegebieden van kinderen
 
-export const CATEGORIES = [
+import { EXTRA_THEMES, EXTRA_TERMS } from './terms_extra.js';
+
+const BASE = [
   // ───────────────────────── ALGEMENE THEMA'S ─────────────────────────
   {
     key: 'hoofdsteden', label: 'Hoofdsteden', icon: '🏛️', group: 'algemeen',
@@ -382,6 +384,16 @@ export const CATEGORIES = [
     }
   }
 ];
+
+// Extra thema's komen achter de algemene thema's; op niveau 4 hoort het deel na '=' bij de hulpjes
+const zonderHulp = src => src.split('|').map(x => x.split('=')[0]).join('|');
+const extra = EXTRA_THEMES.map(({ key, label, icon, weight, ...lv }) => ({
+  key, label, icon, weight, group: 'algemeen',
+  terms: Object.fromEntries([1, 2, 3, 4].filter(l => lv[l]).map(l => [l, l === 4 ? zonderHulp(lv[l]) : lv[l]]))
+}));
+for (const c of BASE) for (const [l, src] of Object.entries(EXTRA_TERMS[c.key] || {})) c.terms[l] = (c.terms[l] ? c.terms[l] + '|' : '') + src;
+const last = BASE.map(c => c.group).lastIndexOf('algemeen') + 1;
+export const CATEGORIES = [...BASE.slice(0, last), ...extra, ...BASE.slice(last)];
 
 export const GROUP_LABELS = {
   algemeen: 'Algemene thema\'s',

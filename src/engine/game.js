@@ -466,7 +466,7 @@ export class Game {
         n: t.n, team: t.team, describer: t.describer, die: t.die, dieApplies: t.dieApplies, state: t.state,
         card: t.state === 'ready' ? [] : t.card, count: t.card.length, ok: t.ok, time: t.time,
         startAt: t.startAt, endAt: t.endAt, points: t.points, total: t.total, okCount: t.okCount,
-        bonus: t.bonus ? { kind: t.bonus.kind, em: t.bonus.em, a: t.bonus.a, b: t.bonus.b, q: t.bonus.q, options: t.bonus.options, picked: t.bonus.picked, solved: t.bonus.solved, answer: t.bonus.solved ? t.bonus.answer : null } : null,
+        bonus: t.bonus ? { kind: t.bonus.kind, foto: t.bonus.foto, a: t.bonus.a, b: t.bonus.b, q: t.bonus.q, options: t.bonus.options, picked: t.bonus.picked, solved: t.bonus.solved, answer: t.bonus.solved ? t.bonus.answer : null } : null,
         bonusPts: t.bonusPts, nextAt: t.nextAt, pl: s.paused ? s.paused.left : null, psl: s.paused ? s.paused.startLeft : null, describerOnline: this.isOnline(t.describer), endedEarly: !!t.endedEarly
       } : null,
       paused: !!s.paused,

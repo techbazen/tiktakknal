@@ -4,6 +4,7 @@ import { AVATARS } from '../data/defaults.js';
 import { GROUP_LABELS } from '../data/terms.js';
 import { $, esc, store, deviceId, toast, patch, params, teamStyle, fmtSecs, setAwake, joinNames, uid } from './common.js';
 import { Fireworks } from './fx.js';
+import { bigPic, smallPic, countPics, preloadPics } from './pics.js';
 
 export function startPlayer(root) {
   const P = params();
@@ -238,7 +239,7 @@ export function startPlayer(root) {
       }
       case 'bonus': {
         const b = t.bonus;
-        const vis = b.kind === 'tel' ? b.em.repeat(b.a) : b.kind === 'som' ? `${b.em.repeat(b.a)}<br>+<br>${b.em.repeat(b.b)}` : '';
+        const vis = countPics(b);
         return `<div class="panel card center"><h1>⭐ Bonusvraag!</h1>${vis ? `<div class="bonus-visual">${vis}</div>` : ''}<h2>${esc(b.q)}</h2></div>
           <div class="bonus-opts">${b.options.map(o => `<button data-act="bonus" data-v="${o}" class="${b.picked.includes(o) ? (o === b.answer ? 'right' : 'wrong') : ''} ${b.solved && o === b.answer ? 'right' : ''}" ${b.solved || b.picked.includes(o) ? 'disabled' : ''}>${o}</button>`).join('')}</div>`;
       }
@@ -271,24 +272,15 @@ export function startPlayer(root) {
     open.sort((a, b) => (pics.skipped.lastIndexOf(a) - pics.skipped.lastIndexOf(b)) || (a - b));
     return { cur: open.length ? open[0] : -1, open: open.length };
   }
-  function visualHTML(c) {
-    if (c.k === 'kleur') return `<span class="swatch" style="background:${esc(c.val)}"></span>`;
-    if (c.k === 'getal') return `<span class="digit">${Number(c.val)}</span><span class="dots">${'<i></i>'.repeat(Number(c.val))}</span>`;
-    if (c.k === 'vorm') {
-      const g = { rond: '<circle cx="50" cy="50" r="42"/>', vierkant: '<rect x="10" y="10" width="80" height="80" rx="4"/>', driehoek: '<path d="M50 8 94 88H6Z"/>',
-        hart: '<path d="M50 90C-20 45 15 0 50 28 85 0 120 45 50 90Z"/>', ster: '<path d="M50 5 63 38 98 40 71 62 80 96 50 77 20 96 29 62 2 40 37 38Z"/>' }[c.val] || '';
-      return `<svg class="shape" viewBox="0 0 100 100">${g}</svg>`;
-    }
-    return `<span class="em">${c.e || '❓'}</span>`;
-  }
   function pictureHTML(t) {
     const { cur, open } = currentPic(t);
+    preloadPics(t.card);
     const stars = `<div class="pic-stars">${t.card.map((_, i) => `<span>${okOf(t, i) ? '⭐' : '<i></i>'}</span>`).join('')}</div>`;
     if (cur < 0) return `${timebarHTML(t)}<div id="pcd"></div>${stars}<div class="bigpic done"><span class="em">🎉</span></div>`;
     const c = t.card[cur]; const key = t.n + ':' + cur;
     const isNew = pics.last !== key; pics.last = key;
     return `${timebarHTML(t)}<div id="pcd"></div>${stars}
-      <button class="bigpic ${isNew ? 'in' : ''}" data-act="picOk" data-i="${cur}" aria-label="Geraden">${visualHTML(c)}</button>
+      <button class="bigpic ${isNew ? 'in' : ''}" data-act="picOk" data-i="${cur}" aria-label="Geraden">${bigPic(c)}</button>
       <div class="pic-parent">Voor de ouder: <b>${esc(c.t)}</b> · geraden? Tik op het plaatje</div>
       <div class="pic-actions">${open > 1 ? `<button class="btn ghost" data-act="picSkip" data-i="${cur}">⏭ Ander plaatje</button>` : ''}<button class="btn ghost" data-act="finish">⏹ Stoppen</button></div>`;
   }
@@ -296,7 +288,7 @@ export function startPlayer(root) {
   // 🎯 = uit het thema van deze teamgenoot, 💡 = hulpje als je het zelf niet kent
   function termHTML(c, i, ok, help) {
     const who = c.f && player(c.f);
-    return `<button class="term ${ok ? 'ok' : ''}" data-act="mark" data-i="${i}">${c.e ? `<span class="e">${c.e}</span>` : ''}<span class="txt">${esc(c.t)}${help && c.h ? `<span class="hulp">💡 ${esc(c.h)}</span>` : ''}<span class="cat">${who ? `<b>🎯 voor ${esc(who.name)}</b> · ` : ''}${esc(c.cl || catLabel(c.c))}</span></span><span class="chk">${ok ? '✓' : ''}</span></button>`;
+    return `<button class="term ${ok ? 'ok' : ''}" data-act="mark" data-i="${i}">${smallPic(c)}<span class="txt">${esc(c.t)}${help && c.h ? `<span class="hulp">💡 ${esc(c.h)}</span>` : ''}<span class="cat">${who ? `<b>🎯 voor ${esc(who.name)}</b> · ` : ''}${esc(c.cl || catLabel(c.c))}</span></span><span class="chk">${ok ? '✓' : ''}</span></button>`;
   }
   const catLabel = k => (S.cats || []).find(c => c.key === k)?.label || '';
 
@@ -316,7 +308,7 @@ export function startPlayer(root) {
     if (t.state === 'bonus') {
       return `<div class="panel card bigmsg">${badge}<div class="ic">⭐</div><h1>Bonusvraag voor ${esc(d.name)}</h1><p class="muted">${esc(t.bonus.q)}</p></div>`;
     }
-    const cardList = t.card.length ? `<div class="terms">${t.card.map((c, i) => `<div class="term ro ${t.ok[i] ? 'ok' : ''}">${c.e ? `<span class="e">${c.e}</span>` : ''}<span class="txt">${esc(c.t)}<span class="cat">${esc(c.cl || catLabel(c.c))}</span></span><span class="chk">${t.ok[i] ? '✓' : ''}</span></div>`).join('')}</div>` : '';
+    const cardList = t.card.length ? `<div class="terms">${t.card.map((c, i) => `<div class="term ro ${t.ok[i] ? 'ok' : ''}">${smallPic(c)}<span class="txt">${esc(c.t)}<span class="cat">${esc(c.cl || catLabel(c.c))}</span></span><span class="chk">${t.ok[i] ? '✓' : ''}</span></div>`).join('')}</div>` : '';
     if (t.state === 'review') return `<div class="panel card center">${badge}<h1>Tijd is om! ⏰</h1><p class="muted">${esc(d.name)} telt de punten…</p></div>${cardList}`;
     if (t.state === 'scored') return `<div class="panel card bigmsg" style="${teamStyle(tm)}">${badge}<h1>+${t.total} voor ${esc(tm.name)}</h1></div>${cardList}`;
     return '';
@@ -491,7 +483,8 @@ export function startPlayer(root) {
     ph.innerHTML = `<div class="ph-head"><div class="logo"><span class="t1">Tik</span> <span class="t2">Tak</span> <span class="t3">Knal!</span></div></div>
       <div class="panel card center"><div style="font-size:4rem">📱</div><h1>Doe mee!</h1><p class="muted">Vul de code in die op de TV staat.</p>
       <input class="code-input" id="code" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="ABCDE">
-      <button class="btn gold big" style="width:100%;margin-top:14px" id="go">Meedoen 🎉</button></div>`;
+      <button class="btn gold big" style="width:100%;margin-top:14px" id="go">Meedoen 🎉</button></div>
+      <p class="muted center" style="font-size:.8rem"><a style="color:inherit" href="fotos.html" target="_blank" rel="noopener">📷 Makers van de foto's</a></p>`;
     const go = () => { const v = $('#code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length === 5) location.href = '?g=' + v; else toast('De code heeft 5 tekens'); };
     $('#go').onclick = go;
     $('#code').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });

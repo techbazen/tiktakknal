@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { startServer } from './serve.mjs';
 import { knows, buildCategories } from '../src/engine/cards.js';
+import { photoOf } from '../src/data/pictures.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const OUT = process.env.SHOTS || 'test/shots';
@@ -138,6 +139,8 @@ async function playPictures(ctrl, tv, t, d) {
   for (let k = 0; k < n; k++) {
     await ctrl.waitForFunction(k => document.querySelectorAll('.pic-stars span:not(:has(i))').length === k && document.querySelector('.bigpic[data-act=picOk]'), k, { timeout: 5000 });
     check(await ctrl.locator('.bigpic').count() === 1 && await ctrl.locator('.term').count() === 0, `${d.name} ziet precies één plaatje`);
+    const fotoOk = await ctrl.waitForFunction(() => { const b = document.querySelector('.bigpic'), im = b.querySelector('img'); return !b.querySelector('.em') && (im ? im.naturalWidth > 100 : b.querySelector('.swatch,.digit,.shape')); }, null, { timeout: 5000 }).catch(() => null);
+    check(fotoOk, `${d.name} ziet een echte foto, kleur, getal of vorm`);
     let i = Number(await ctrl.getAttribute('.bigpic', 'data-i'));
     if (k === 0 && n > 1) { // overslaan: ander plaatje, deze komt achteraan terug
       await sleep(500);
@@ -179,13 +182,17 @@ for (let turnNo = 1; turnNo <= 40; turnNo++) {
     check(knows(d, c, cat) || c.h, `${d.name} kent "${c.t}" (${c.c}) waarschijnlijk niet`);
     check(guessers.some(g => knows(g, c, cat)), `niemand in het team van ${d.name} kent "${c.t}"`);
     if (!kid && cat.group !== 'algemeen') check(guessers.some(g => g.interests.includes(c.c)) || c.l <= 2, `"${c.t}" (${c.c}) is geen thema van een rader`);
-    if (kid) check(c.c.startsWith('pl_') && !!c.e && c.l <= (d.age < 5 ? 1 : 2), `kinderkaart van ${d.name}: "${c.t}" komt niet uit de plaatjesset of is te moeilijk`);
+    if (kid) check(c.c.startsWith('pl_') && (!!c.k || !!photoOf(c)) && c.l <= (d.age < 5 ? 1 : 2), `kinderkaart van ${d.name}: "${c.t}" komt niet uit de plaatjesset of is te moeilijk`);
   }
   if (kid) { check(!t.dieApplies, `dobbelsteen mag niet tellen voor ${d.name}`); check(t.time > 30, `${d.name} krijgt meer dan 30 seconden (${t.time})`); }
   else check(t.time === 30, `${d.name} heeft 30 seconden`);
 
   await sleep(400);
-  await shot(tv, 'tv-08-beurt-dobbelsteen');
+  // De balken lopen vol: hoogte hoort bij de punten
+  const barsOk = await tv.waitForFunction(() => { const g = window.__ttk.game.s; return g.teams.every(t => { const l = document.querySelector(`.lane[data-team="${t.id}"]`);
+    const h = l.querySelector('.fill').getBoundingClientRect().height / l.querySelector('.sky').getBoundingClientRect().height; return Math.abs(h - Math.min(1, t.score / g.settings.target)) < 0.02; }); }, null, { timeout: 4000 }).catch(() => null);
+  check(barsOk, `beurt ${turnNo}: de balken staan op de juiste hoogte`);
+  await shot(tv, 'tv-08-beurt-dobbelsteen'); if (turnNo === 6) await shot(tv, 'tv-08b-balken');
 
   // Wie bedient de beurt?
   let ctrl = phoneFor(s, d.id);

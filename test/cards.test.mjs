@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { photoOf } from '../src/data/pictures.js';
 import { buildCategories, makeCard, knows, seededRng, makeBonus, parseTerm } from '../src/engine/cards.js';
 import { DEFAULT_PLAYERS, defaultTermsFor } from '../src/data/defaults.js';
 
@@ -55,7 +56,7 @@ for (const [label, teams] of [
         const full = { ...t, m: false, v: false, ...(catBy[t.c]?.terms.find(x => x.id === t.id) || {}) };
         assert.ok(knows(d, full, catBy[t.c]) || t.h, `${d.name} moet "${t.t}" kennen of een hulpje krijgen`);
         assert.ok(guessers.some(g => knows(g, full, catBy[t.c])), `iemand moet "${t.t}" kunnen raden`);
-        if (d.age <= 3) assert.ok(t.l <= 2 && t.e, `peuterkaart met plaatje: ${t.t}`);
+        if (d.age <= 3) assert.ok(t.l <= 2 && (t.k || photoOf(t)), `peuterkaart met plaatje: ${t.t}`);
         if (d.age < 8) assert.ok(t.l <= 2 && t.c.startsWith('pl_'), `kinderkaart komt uit de plaatjesset: ${t.t}`);
         if (d.age >= 12) assert.ok(t.l >= 3 || guessers.some(g => g.age < 8), `volwassen kaart is niet te kinderachtig: ${t.t}`);
       }

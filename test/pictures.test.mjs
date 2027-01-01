@@ -1,15 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PICTURES, INTEREST_PICTURES, BASICS } from '../src/data/pictures.js';
-import { kidCard, seededRng } from '../src/engine/cards.js';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { PICTURES, INTEREST_PICTURES, BASICS, photoOf, photoUrl } from '../src/data/pictures.js';
+import { kidCard, makeBonus, seededRng } from '../src/engine/cards.js';
 import { DEFAULT_PLAYERS } from '../src/data/defaults.js';
 const kid = id => DEFAULT_PLAYERS.find(p => p.id === id);
 
+test('elk kinderplaatje is een echte foto met bronvermelding, geen emoji', () => {
+  const files = new Set(readdirSync('public/fotos')), credits = readFileSync('public/fotos.html', 'utf8');
+  const withPhoto = PICTURES.filter(p => !p.k);
+  assert.ok(withPhoto.length > 300, String(withPhoto.length));
+  for (const p of PICTURES) assert.ok(!p.e, `emoji bij ${p.t}`);
+  for (const p of withPhoto) { const f = photoOf(p).replace('fotos/', ''); assert.ok(files.delete(f), `geen foto: ${p.t}`); assert.ok(credits.includes(`fotos/${f}"`), `geen bron: ${p.t}`); }
+  assert.deepEqual([...files], [], 'foto zonder woord');
+  for (const kind of ['nolan', 'lune']) for (let i = 0; i < 40; i++) assert.ok(existsSync('public/' + photoUrl(makeBonus(kid(kind), seededRng(i)).foto)));
+  assert.ok(existsSync('public/' + photoUrl(makeBonus({ age: 4 }, seededRng(1)).foto)));
+});
+
 test('plaatjesset: uniek, elk met plaatje, geen merk- of tekenfilmfiguren', () => {
   assert.equal(new Set(PICTURES.map(p => p.id)).size, PICTURES.length);
-  assert.equal(new Set(PICTURES.map(p => p.e)).size, PICTURES.length, 'elk plaatje staat voor één woord');
   for (const p of PICTURES) {
-    assert.ok(p.e && p.cl && (p.l === 1 || p.l === 2), p.t);
+    assert.ok(p.cl && (p.l === 1 || p.l === 2), p.t);
     assert.ok(!/brandweerman sam|elsa|olaf|stitch|lilo|dikkie|bumba|peppa|paw patrol|nijntje|k3/i.test(p.t), p.t);
   }
   for (const [k, l] of Object.entries(INTEREST_PICTURES)) for (const w of l) assert.ok(PICTURES.some(p => p.c === w || p.t === w), `${k}: ${w}`);

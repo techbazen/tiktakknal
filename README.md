@@ -26,9 +26,12 @@ Heeft iemand die aan de beurt is geen telefoon (bijv. opa)? Dan verschijnt op al
 - Teams om de beurt; één speler legt uit, de teamgenoten raden. Zeg het woord (of een deel) niet, niet spellen, niet vertalen.
 - Volwassenen: 30 seconden en 5 begrippen. Kinderen krijgen meer tijd: Nolan 90 s, Lune 60 s, Max (8) 45 s, Noa (11) 40 s.
 - Kinderen die nog niet lezen (jonger dan 8) zien **steeds één groot plaatje**. Geraden? Tik op het plaatje en het volgende verschijnt.
-  De plaatjes laten precies zien wat het woord is: dieren, eten, voertuigen, familie, kleuren, vormen en getallen (Nolan 1–5, Lune 1–10).
-- **Jouw thema's worden áán jou gevraagd** (🎯): een teamgenoot legt uit, jij raadt. Bij ruim 750 kennersbegrippen staat een
+  Het zijn **echte foto's** (355 stuks) die precies laten zien wat het woord is: dieren, eten, voertuigen, familie, spullen in huis en meer.
+  Kleuren, vormen en getallen (Nolan 1–5, Lune 1–10) worden groot getekend. Ook de telbonus gebruikt foto's.
+- **Jouw thema's worden áán jou gevraagd** (🎯): een teamgenoot legt uit, jij raadt. Bij bijna 1200 kennersbegrippen staat een
   hulpje 💡 voor de uitlegger (`src/data/hints.js`), zodat ook een leek een "undercut" kan uitleggen.
+- Nieuwe thema's voor volwassenen: **Dierenwereld**, **Geschiedenis**, **Sprookjes & legendes**, **Eten & drinken**, **Unesco-werelderfgoed**,
+  spreekwoorden, lichaam & gezondheid, beroepen, jeugdsentiment, wetenschap & heelal, feesten & tradities en merken & winkels (`src/data/terms_extra.js`).
 - Algemene thema's, ook regionaal: **Eindhoven & Brabant** en **Typisch Nederland**. Aan of uit te zetten bij Instellingen → Thema's.
 - **Zuinig met de accu**: het scherm van een telefoon mag uit tot die speler aan de beurt is. Na ontgrendelen is de telefoon
   meteen weer verbonden. Wie dat niet wil, tikt onderaan het scherm op "wijzig".
@@ -42,8 +45,8 @@ Heeft iemand die aan de beurt is geen telefoon (bijv. opa)? Dan verschijnt op al
 
 Elke kaart is samengesteld voor de uitlegger **en** de raders: één begrip uit de eigen interesses,
 begrippen die de teamgenoten kennen (voor de kleintjes met plaatje) en minstens twee algemene thema's
-(hoofdsteden, landen, reizen, muziek, sport, beroemdheden, huishouden, films & series, oud & nieuw).
-Ruim 4000 begrippen in 43 thema's. Spelers, leeftijden, tijden, interesses en thema's zijn aan te passen
+(van hoofdsteden, muziek en sport tot geschiedenis, Unesco en sprookjes).
+Ruim 6200 begrippen in 57 thema's. Spelers, leeftijden, tijden, interesses en thema's zijn aan te passen
 via ⚙️ op de TV; spelers kunnen zichzelf ook via hun telefoon toevoegen.
 
 ## Techniek
@@ -53,6 +56,10 @@ via ⚙️ op de TV; spelers kunnen zichzelf ook via hun telefoon toevoegen.
   end-to-end versleuteld (AES-GCM, sleutel afgeleid van de spelcode). De TV is de enige bron van waarheid.
 - Stem: ElevenLabs (stem “Hugo”), 70 vooraf opgenomen zinnen + 5 geluidseffecten in `public/audio/`.
   Voor nieuwe namen valt het spel terug op de spraak van de browser.
+
+- Foto's: `public/fotos/`, uit de verzameling Open Images, licentie CC BY 2.0, bijgesneden en verkleind. Makers en bronnen staan in
+  `public/fotos.html` (in het spel: "Makers van de foto's"). Nieuw plaatje? Zet het woord in `src/data/pictures.js`, de foto als
+  `public/fotos/<woord>.webp` en de maker in `fotos.html`; `npm test` controleert of alles compleet is.
 
 ```bash
 npm install

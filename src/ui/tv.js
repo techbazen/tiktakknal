@@ -7,6 +7,7 @@ import { connectHost } from '../net.js';
 import { $, esc, store, deviceId, toast, patch, params, teamStyle, fmtSecs, setAwake, dieFaceHTML, joinNames, uid } from './common.js';
 import { Sound, turnLine, joinLine, teamLine, winTeamLine } from './audio.js';
 import { Fireworks } from './fx.js';
+import { smallPic, countPics } from './pics.js';
 import { qrSVG } from './qr.js';
 
 const LVL_LABELS = { 1: 'Niveau 1 · peuter (met plaatje)', 2: 'Niveau 2 · kleuter (met plaatje)', 3: 'Niveau 3 · algemeen', 4: 'Niveau 4 · kenner / pittig' };
@@ -415,7 +416,7 @@ export function startTV(root) {
       }
       case 'bonus': {
         const b = t.bonus;
-        const vis = b.kind === 'tel' ? b.em.repeat(b.a) : b.kind === 'som' ? `${b.em.repeat(b.a)} <span style="color:var(--gold)">+</span> ${b.em.repeat(b.b)}` : '';
+        const vis = countPics(b);
         return `${badge}
           <div class="big-msg">⭐ Bonusvraag voor ${esc(d.name)}!</div>
           ${vis ? `<div class="bonus-visual">${vis}</div>` : ''}
@@ -439,7 +440,7 @@ export function startTV(root) {
 
   function revealHTML(t, small) {
     const anim = fresh('reveal' + t.n, 1200);
-    return `<div class="reveal ${small ? 'small' : ''} ${anim ? '' : 'noanim'}">${t.card.map((c, i) => `<div class="term-tile ${t.ok[i] ? 'ok' : 'no'}" style="animation-delay:${i * 90}ms">${c.e ? `<span class="e">${c.e}</span>` : ''}${esc(c.t)}${t.ok[i] ? ' ✅' : ''}<span class="cat">${esc(c.cl || catMeta(c.c)?.label || '')}</span></div>`).join('')}</div>`;
+    return `<div class="reveal ${small ? 'small' : ''} ${anim ? '' : 'noanim'}">${t.card.map((c, i) => `<div class="term-tile ${t.ok[i] ? 'ok' : 'no'}" style="animation-delay:${i * 90}ms">${smallPic(c)}${esc(c.t)}${t.ok[i] ? ' ✅' : ''}<span class="cat">${esc(c.cl || catMeta(c.c)?.label || '')}</span></div>`).join('')}</div>`;
   }
 
   // Raketbaan: wordt één keer opgebouwd en daarna alleen bijgewerkt, zodat de raketten vliegen.
@@ -452,9 +453,9 @@ export function startTV(root) {
       el.innerHTML = `<h3><span>🏁 Op weg naar ${game.s.settings.target}</span><span class="muted" id="turnNo"></span></h3>
         <div class="lanes" style="grid-template-columns:repeat(${teams.length},minmax(0,1fr))">
         ${teams.map(t => `<div class="lane" data-team="${t.id}" style="${teamStyle(t)}">
-          <div class="finish"></div><div class="goal">🏁</div>
+          <div class="finish"></div>
           <div class="adj"><button data-act="adj" data-team="${t.id}" data-d="-1" title="punt eraf">−</button><button data-act="adj" data-team="${t.id}" data-d="1" title="punt erbij">+</button></div>
-          <div class="sky"><div class="ticks"></div><div class="rocket" style="bottom:8%"><span class="em">${t.emoji}</span><span class="flame">🔥</span></div></div>
+          <div class="sky"><div class="fill" style="height:0%"></div><div class="ticks"></div><div class="rocket" style="bottom:0%"><span class="em">${t.emoji}</span></div></div>
           <div class="base"><div class="score">0</div><div class="tn">${esc(t.name)}</div><div class="mem">${t.members.map(id => esc(game.player(id)?.avatar || '')).join('')}</div></div>
         </div>`).join('')}</div>`;
     }
@@ -465,7 +466,11 @@ export function startTV(root) {
       lane.classList.toggle('active', t.id === cur && game.s.phase === 'play');
       lane.querySelector('.score').textContent = t.score;
       const frac = Math.min(1, t.score / game.s.settings.target);
-      lane.querySelector('.rocket').style.bottom = `calc(${6 + 80 * frac}%)`;
+      // De balk loopt vol in de teamkleur; het teamplaatje drijft er bovenop. Vol = precies bij de finish.
+      const pct = (100 * Math.max(0, frac)).toFixed(1) + '%';
+      lane.querySelector('.fill').style.height = pct;
+      lane.querySelector('.rocket').style.bottom = pct;
+      lane.classList.toggle('leeg', t.score <= 0);
     }
     const tn = el.querySelector('#turnNo');
     if (tn) tn.textContent = game.s.turn ? `beurt ${game.s.turn.n}` : '';
@@ -649,7 +654,7 @@ export function startTV(root) {
     };
     return `<p class="muted" style="margin-top:0">Zet thema's aan of uit en pas de begrippen aan. De interesses van de spelers bepalen welke thema's vaker voorkomen; de algemene thema's zorgen dat iedereen mee kan raden.</p>
       ${groups.map(g => `<div class="group-title">${esc(GROUP_LABELS[g])}</div>${categories.filter(c => c.group === g).map(row).join('')}`).join('')}
-      <div class="row" style="margin-top:12px"><select id="newCatGroup">${groups.map(g => `<option value="${g}">${esc(GROUP_LABELS[g])}</option>`).join('')}</select><button class="btn green" data-act="newCat">＋ Nieuw thema</button></div>`;
+      <div class="row" style="margin-top:12px"><select id="newCatGroup">${groups.map(g => `<option value="${g}">${esc(GROUP_LABELS[g])}</option>`).join('')}</select><button class="btn green" data-act="newCat">＋ Nieuw thema</button><span class="grow"></span><a class="muted" href="fotos.html" target="_blank" rel="noopener">📷 Makers van de foto's</a></div>`;
   }
 
   function rulesTab() {

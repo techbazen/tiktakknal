@@ -1,7 +1,7 @@
 // Kaartgenerator: stelt per beurt een kaart samen die past bij de uitlegger én
 // zijn of haar teamgenoten. Pure functies, zodat alles los te testen is.
 import { CATEGORIES } from '../data/terms.js';
-import { PICTURES, BASICS, INTEREST_PICTURES } from '../data/pictures.js';
+import { PICTURES, BASICS, INTEREST_PICTURES, photoOf } from '../data/pictures.js';
 import { HINTS } from '../data/hints.js';
 
 const PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
@@ -62,7 +62,7 @@ export function buildCategories(overrides = {}, customCats = []) {
     return {
       key: c.key, label: o.label || c.label, icon: o.icon || c.icon, group: o.group || c.group,
       weight: c.weight || 1, enabled: o.enabled !== undefined ? o.enabled : (c.enabled !== false),
-      dynamicPlayers: !!c.dynamicPlayers, custom: !!c.custom, terms
+      dynamicPlayers: !!c.dynamicPlayers, custom: !!c.custom, ownTerms: !!(c.custom || o.terms), terms
     };
   });
 }
@@ -76,7 +76,7 @@ export function knowledgeSet(p) {
 }
 
 // Algemene thema's waarvan kinderen van 10-12 jaar niveau 3 al kennen (landen, vakantie, sport, in huis, oud & nieuw)
-const EVERYDAY_L3 = new Set(['landen', 'reizen', 'sport', 'huishouden', 'oudnieuw']);
+const EVERYDAY_L3 = new Set(['landen', 'reizen', 'sport', 'huishouden', 'oudnieuw', 'dierenwereld', 'etendrinken', 'beroepen', 'feesten']);
 // Thema's waarvan niveau 3 vooral volwassenen-kennis is (oude films, BN'ers, hoofdsteden): onder 12 alleen niveau 2
 const KID_L3_SKIP = new Set(['films_series', 'beroemdheden', 'hoofdsteden']);
 
@@ -243,7 +243,9 @@ export function makeCard(o) {
       }
     }
   }
-  return shuffle(chosen, rng).map(t => ({ id: t.id, t: t.t, e: t.e, c: t.c, l: t.l, ...(t.h ? { h: t.h } : {}), ...(t.f ? { f: t.f } : {}) }));
+  // Een emoji gaat alleen mee als er een echte foto bij hoort, of als de spelleider hem zelf heeft gekozen (ook: avatar van een speler)
+  const keep = t => t.e && (t.pid || catByKey[t.c]?.ownTerms || photoOf(t));
+  return shuffle(chosen, rng).map(t => ({ id: t.id, t: t.t, ...(keep(t) ? { e: t.e } : {}), c: t.c, l: t.l, ...(t.h ? { h: t.h } : {}), ...(t.f ? { f: t.f } : {}) }));
 }
 
 // ───────────── Kaart voor een kind dat nog niet leest ─────────────
@@ -271,15 +273,18 @@ export function kidCard({ describer, categories = [], used = new Set(), rng = Ma
   if (chosen.length < n) take(p => !BASICS.includes(p.c) && (likes.has(p.c) || likes.has(p.t)));
   while (chosen.length < n && take(p => !BASICS.includes(p.c)));
   while (chosen.length < n && take(() => true));
-  return shuffle(chosen, rng).map(({ id, t, e, c, l, cl, k, val }) => (k ? { id, t, e, c, l, cl, k, val } : { id, t, e, c, l, cl }));
+  return shuffle(chosen, rng).map(({ id, t, e, c, l, cl, k, val }) => ({ id, t, c, l, cl, ...(e ? { e } : {}), ...(k ? { k, val } : {}) }));
 }
 
 // ───────────── Kinderbonus ─────────────
-const BONUS_EMOJI = { autootjes: '🚗', schildpadden: '🐢', dieren: '🐶', dikkiedik: '🐱', zwemmen: '🦆', bouwen: '🧱', frozen: '❄️', stitch: '💙', tekenen: '🖍️', speelgoed: '🧸', sprookjes: '🦄', kindertv: '🐰' };
+// Waar getallenvragen over gaan: woord van de foto en het meervoud
+const BONUS_PICS = { autootjes: ["Auto", "auto's"], schildpadden: ['Schildpad', 'schildpadden'], dieren: ['Hond', 'honden'], dikkiedik: ['Poes', 'poezen'], zwemmen: ['Eend', 'eenden'],
+  bouwen: ['Tractor', 'tractors'], frozen: ['Sneeuwpop', 'sneeuwpoppen'], stitch: ['Palmboom', 'palmbomen'], tekenen: ['Bloem', 'bloemen'], speelgoed: ['Knuffelbeer', 'knuffelberen'],
+  sprookjes: ['Kasteel', 'kastelen'], kindertv: ['Brandweerauto', "brandweerauto's"] };
 
 export function makeBonus(kid, rng = Math.random) {
-  const favs = (kid.interests || []).map(k => BONUS_EMOJI[k]).filter(Boolean);
-  const em = favs.length ? favs[Math.floor(rng() * favs.length)] : '⭐';
+  const favs = (kid.interests || []).map(k => BONUS_PICS[k]).filter(Boolean);
+  const [foto, meer] = favs.length ? favs[Math.floor(rng() * favs.length)] : ['Bal', 'ballen'];
   const opts = (answer, lo, hi) => {
     const set = new Set([answer]);
     let g = 0;
@@ -291,11 +296,11 @@ export function makeBonus(kid, rng = Math.random) {
   };
   if (kid.age <= 4) {
     const a = 1 + Math.floor(rng() * 4);
-    return { kind: 'tel', em, a, answer: a, q: `Hoeveel ${em} zie je?`, options: opts(a, 1, 6) };
+    return { kind: 'tel', foto, a, answer: a, q: `Hoeveel ${meer} zie je?`, options: opts(a, 1, 6) };
   }
   if (kid.age <= 7) {
     const a = 1 + Math.floor(rng() * 4), b = 1 + Math.floor(rng() * 4);
-    return { kind: 'som', em, a, b, answer: a + b, q: `Hoeveel is ${a} + ${b}?`, options: opts(a + b, 1, 10) };
+    return { kind: 'som', foto, a, b, answer: a + b, q: `Hoeveel is ${a} + ${b}?`, options: opts(a + b, 1, 10) };
   }
   const a = 2 + Math.floor(rng() * 8), b = 2 + Math.floor(rng() * 8);
   return { kind: 'keer', em, a, b, answer: a * b, q: `Hoeveel is ${a} × ${b}?`, options: opts(a * b, 1, 100) };

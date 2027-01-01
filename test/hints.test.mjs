@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HINTS } from '../src/data/hints.js';
+import { CATEGORIES } from '../src/data/terms.js';
 import { buildCategories, norm } from '../src/engine/cards.js';
 
 const cats = Object.fromEntries(buildCategories().map(c => [c.key, c]));
@@ -23,7 +24,7 @@ test('hulpjes: horen bij een bestaand kennersbegrip, zijn kort en verklappen het
     }
   }
   assert.deepEqual(fout, []);
-  assert.ok(n > 650, `${n} hulpjes`);
+  assert.ok(n > 1100, `${n} hulpjes`);
 });
 
 test('thema\'s Eindhoven & Brabant en Typisch Nederland zijn er voor iedereen', () => {
@@ -33,4 +34,29 @@ test('thema\'s Eindhoven & Brabant en Typisch Nederland zijn er voor iedereen', 
     assert.ok(cats[k].terms.filter(t => t.l <= 2).every(t => t.e), 'makkelijke woorden hebben een plaatje');
     assert.ok(cats[k].terms.filter(t => t.l === 4).every(t => t.h), 'pittige woorden hebben een hulpje');
   }
+});
+
+test('nieuwe thema\'s: genoeg begrippen voor volwassenen, hulpjes compleet, geen dubbele', () => {
+  const gevraagd = ['dierenwereld', 'geschiedenis', 'sagen', 'etendrinken', 'unesco'];
+  for (const k of [...gevraagd, 'spreekwoorden', 'lichaam', 'beroepen', 'jeugd', 'wetenschap', 'feesten', 'merken']) {
+    const c = cats[k]; assert.ok(c, k); assert.equal(c.group, 'algemeen'); assert.ok(c.enabled);
+    const groot = c.terms.filter(t => t.l >= 3);
+    assert.ok(groot.length >= (gevraagd.includes(k) ? 90 : 75), `${k}: ${groot.length} voor volwassenen`);
+    assert.ok(c.terms.filter(t => t.l <= 2).every(t => t.e), `${k}: makkelijke woorden hebben een plaatje`);
+    assert.deepEqual(c.terms.filter(t => t.l === 4 && !t.h).map(t => t.t), [], `${k}: hulpje ontbreekt`);
+  }
+});
+
+test('geen dubbele begrippen binnen een thema en geen rare tekens', () => {
+  const fout = [];
+  for (const c of CATEGORIES) {
+    const seen = new Set();
+    for (const src of Object.values(c.terms)) for (const raw of src.split('|')) {
+      const t = raw.replace(/[*^~]+$/, '').trim(), k = norm(t.replace(/\s\S*\p{Extended_Pictographic}.*$/u, ''));
+      if (!k || seen.has(k)) fout.push(`${c.key}: ${raw}`);
+      if (/[=`]/.test(t.replace('E=mc²', '')) || t.length > 62) fout.push(`${c.key}: ${raw}`);
+      seen.add(k);
+    }
+  }
+  assert.deepEqual(fout, []);
 });
