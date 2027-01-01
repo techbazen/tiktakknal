@@ -33,8 +33,12 @@ export const TEAM_PRESETS = [
   { name: 'De Champagneknallers', emoji: '🍾', color: '#80ed99' }
 ];
 
+// Kleuren voor spelers die alleen spelen
+export const SOLO_COLORS = ['#ffb703', '#ff4d8d', '#4cc9f0', '#80ed99', '#c77dff', '#ff7b54', '#f8f272', '#5b8cff', '#ff9fd6', '#2ec4b6', '#d4a373', '#b8c0ff'];
+
 export const DEFAULT_SETTINGS = {
   target: 30,          // punten om te winnen
+  targetSolo: 15,      // punten om te winnen bij ieder voor zich (daar scoor je alleen, dus een potje duurt langer)
   die: true,           // dobbelsteen (0, 0, 1, 1, 2, 2 eraf)
   kidsNoDie: true,     // dobbelsteen telt niet voor kinderen (< 8 jaar)
   difficulty: 'normaal', // makkelijk | normaal | pittig

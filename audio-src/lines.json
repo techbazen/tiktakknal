@@ -40,6 +40,9 @@
   "c2": "Twee!",
   "c1": "Eén!",
   "happyNewYear": "Gelukkig nieuwjaar! Proost op een fantastisch tweeduizend zevenentwintig!",
+  "solo": "Ieder voor zich! Elk punt is voor jou alleen.",
+  "allGuess": "En iedereen mag meeraden!",
+  "helpPoint": "En een punt voor de helper!",
   "turn_lara": "Lara, jij mag uitleggen!",
   "join_lara": "Lara is erbij!",
   "turn_maarten": "Maarten, jij mag uitleggen!",
@@ -69,7 +72,27 @@
   "team_t3": "De Sterretjes zijn aan de beurt!",
   "win_t3": "De Sterretjes hebben gewonnen! Gefeliciteerd!",
   "team_t4": "De Champagneknallers zijn aan de beurt!",
-  "win_t4": "De Champagneknallers hebben gewonnen! Gefeliciteerd!"
+  "win_t4": "De Champagneknallers hebben gewonnen! Gefeliciteerd!",
+  "guess_lara": "Lara, jij mag raden!",
+  "winp_lara": "Lara heeft gewonnen! Gefeliciteerd!",
+  "guess_maarten": "Maarten, jij mag raden!",
+  "winp_maarten": "Maarten heeft gewonnen! Gefeliciteerd!",
+  "winp_lune": "Lune heeft gewonnen! Gefeliciteerd!",
+  "guess_hans": "Hans, jij mag raden!",
+  "winp_hans": "Hans heeft gewonnen! Gefeliciteerd!",
+  "guess_toos": "Toos, jij mag raden!",
+  "winp_toos": "Toos heeft gewonnen! Gefeliciteerd!",
+  "winp_nolan": "Nolan heeft gewonnen! Gefeliciteerd!",
+  "guess_roel": "Roel, jij mag raden!",
+  "winp_roel": "Roel heeft gewonnen! Gefeliciteerd!",
+  "guess_dennis": "Dennis, jij mag raden!",
+  "winp_dennis": "Dennis heeft gewonnen! Gefeliciteerd!",
+  "guess_sanne": "Sanne, jij mag raden!",
+  "winp_sanne": "Sanne heeft gewonnen! Gefeliciteerd!",
+  "guess_noa": "Noa, jij mag raden!",
+  "winp_noa": "Noa heeft gewonnen! Gefeliciteerd!",
+  "guess_max": "Max, jij mag raden!",
+  "winp_max": "Max heeft gewonnen! Gefeliciteerd!"
  },
  "batches": [
   [
@@ -153,6 +176,33 @@
    "join_noa",
    "turn_max",
    "join_max"
+  ],
+  [
+   "solo",
+   "allGuess",
+   "helpPoint",
+   "guess_lara",
+   "winp_lara",
+   "guess_maarten",
+   "winp_maarten",
+   "winp_lune",
+   "guess_hans",
+   "winp_hans",
+   "guess_toos",
+   "winp_toos",
+   "winp_nolan",
+   "guess_roel"
+  ],
+  [
+   "winp_roel",
+   "guess_dennis",
+   "winp_dennis",
+   "guess_sanne",
+   "winp_sanne",
+   "guess_noa",
+   "winp_noa",
+   "guess_max",
+   "winp_max"
   ]
  ]
 }

@@ -32,12 +32,18 @@ export const LINES = {
   newPlayer: 'Er doet een nieuwe speler mee. Welkom!',
   midnightSoon: 'Let op, let op! Nog één minuut tot het nieuwe jaar!',
   c10: 'Tien!', c9: 'Negen!', c8: 'Acht!', c7: 'Zeven!', c6: 'Zes!', c5: 'Vijf!', c4: 'Vier!', c3: 'Drie!', c2: 'Twee!', c1: 'Eén!',
-  happyNewYear: 'Gelukkig nieuwjaar! Proost op een fantastisch tweeduizend zevenentwintig!'
+  happyNewYear: 'Gelukkig nieuwjaar! Proost op een fantastisch tweeduizend zevenentwintig!',
+  solo: 'Ieder voor zich! Elk punt is voor jou alleen.',
+  allGuess: 'En iedereen mag meeraden!',
+  helpPoint: 'En een punt voor de helper!'
 };
 
 export function turnLine(name, kid) { return kid ? `${name}, jij bent aan de beurt! Kijk maar naar de plaatjes.` : `${name}, jij mag uitleggen!`; }
 export function joinLine(name) { return `${name} is erbij!`; }
 export function teamLine(teamName) { return `${teamName} zijn aan de beurt!`; }
+// Wie alleen speelt
+export function guessLine(name) { return `${name}, jij mag raden!`; }
+export function winSoloLine(name) { return `${name} heeft gewonnen! Gefeliciteerd!`; }
 export function winTeamLine(teamName) { return `${teamName} hebben gewonnen! Gefeliciteerd!`; }
 
 export class Sound {

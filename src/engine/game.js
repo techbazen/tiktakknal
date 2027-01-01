@@ -1,7 +1,7 @@
 // Spelmotor die op het hoofdscherm (TV) draait. Het hoofdscherm is de enige bron van
 // waarheid: telefoons sturen opdrachten, de motor verwerkt ze en publiceert de stand.
 import { makeCard, makeBonus } from './cards.js';
-import { DEFAULT_SETTINGS, TEAM_PRESETS, defaultTimeFor, defaultTermsFor, isKid, isYouth } from '../data/defaults.js';
+import { DEFAULT_SETTINGS, TEAM_PRESETS, SOLO_COLORS, defaultTimeFor, defaultTermsFor, isKid, isYouth } from '../data/defaults.js';
 
 export const DIE_FACES = [0, 0, 1, 1, 2, 2];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -62,6 +62,19 @@ export class Game {
   player(id) { return this.s.players[id]; }
   team(id) { return this.s.teams.find(t => t.id === id); }
   teamOf(pid) { return this.s.teams.find(t => t.members.includes(pid)); }
+  // Ieder voor zich: elk team bestaat uit één speler. Tijdens een potje ligt dat vast.
+  get solo() {
+    if (['play', 'end'].includes(this.s.phase)) return !!this.s.solo;
+    const ts = this.s.teams.filter(t => t.members.length);
+    return ts.length > 1 && ts.every(t => t.members.length === 1);
+  }
+  get target() { return this.solo ? this.s.settings.targetSolo : this.s.settings.target; }
+  // Wie mogen er raden in deze beurt?
+  guessers(t = this.s.turn) {
+    if (!t) return [];
+    const ids = t.helper ? [t.solo] : t.solo ? this.s.order.filter(id => id !== t.solo) : (this.team(t.team)?.members || []).filter(id => id !== t.describer);
+    return ids.map(id => this.player(id)).filter(Boolean);
+  }
   isOnline(pid) { const p = this.player(pid); return !!p && p.devs.some(d => this.online.has(d)); }
 
   // ───────── Spelers ─────────
@@ -71,10 +84,10 @@ export class Game {
     if (dev && !p.devs.includes(dev)) p.devs.push(dev);
     this.s.players[p.id] = p;
     this.s.order.push(p.id);
-    // Tijdens het spel: in het kleinste team erbij
+    // Tijdens het spel: in het kleinste team erbij, maar niet bij iemand die alleen speelt
     if (this.s.teams.length) {
-      const t = [...this.s.teams].sort((a, b) => a.members.length - b.members.length)[0];
-      t.members.push(p.id);
+      const t = this.solo ? null : this.s.teams.filter(t => !t.solo).sort((a, b) => a.members.length - b.members.length)[0];
+      if (t) t.members.push(p.id); else this.s.teams.push(this.soloTeam(p));
     }
     this.emit('joined', { pid: p.id, name: p.name, isNew: true });
     this.changed();
@@ -89,6 +102,8 @@ export class Game {
     if (patch.age !== undefined && patch.time === undefined) merged.time = defaultTimeFor(merged.age);
     if (patch.age !== undefined && patch.terms === undefined) merged.terms = defaultTermsFor(merged.age);
     this.s.players[id] = merged;
+    const own = this.s.teams.find(t => t.solo && t.members[0] === id);
+    if (own) Object.assign(own, { name: merged.name, emoji: merged.avatar });
     this.changed();
   }
 
@@ -101,7 +116,9 @@ export class Game {
     this.s.order = ps.map(p => p.id);
     if (this.s.teams.length) {
       if (this.s.phase === 'play' || this.s.phase === 'end') this.rematch();
-      this.autoTeams(this.s.teams.length);
+      const ph = this.s.phase;
+      this.reshuffle();
+      this.s.phase = ph; // in de lobby blijven als iemand daar van gezelschap wisselt
     }
     this.changed();
   }
@@ -111,7 +128,9 @@ export class Game {
     delete this.s.players[id];
     this.s.order = this.s.order.filter(x => x !== id);
     for (const t of this.s.teams) t.members = t.members.filter(x => x !== id);
-    if (this.s.turn && this.s.turn.describer === id && this.s.phase === 'play') this.skip(true);
+    if (this.s.phase !== 'end') this.s.teams = this.s.teams.filter(t => !t.solo || t.members.length);
+    const t = this.s.turn;
+    if (t && this.s.phase === 'play' && (t.describer === id || t.solo === id)) this.skip(true);
     this.changed();
   }
 
@@ -141,9 +160,19 @@ export class Game {
   }
 
   // ───────── Teams ─────────
-  autoTeams(count = 2) {
-    count = Math.max(2, Math.min(4, count));
-    const ps = this.players;
+  // Een team van één: heet naar de speler zelf
+  soloTeam(p) {
+    const taken = new Set(this.s.teams.map(t => t.color));
+    const color = SOLO_COLORS.find(c => !taken.has(c)) || SOLO_COLORS[this.s.teams.length % SOLO_COLORS.length];
+    return { id: 's_' + p.id, name: p.name, emoji: p.avatar, color, members: [p.id], score: 0, next: 0, solo: true };
+  }
+
+  // count: aantal teams, of 'solo' voor ieder voor zich. alone: spelers die alleen spelen tegen de teams.
+  autoTeams(count = 2, alone = []) {
+    if (count === 'solo') alone = this.s.order;
+    const on = new Set(alone);
+    const ps = this.players.filter(p => !on.has(p.id));
+    count = on.size ? Math.min(ps.length, Math.max(1, Number(count) || 1), 4) : Math.max(2, Math.min(4, Number(count) || 2));
     const shuffle = a => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
     const young = p => p.age < 13;
     const kids = shuffle(ps.filter(p => isKid(p.age))).sort((a, b) => a.age - b.age);
@@ -169,11 +198,27 @@ export class Game {
       t.members = out;
     }
     this.s.teams = teams;
+    for (const p of shuffle(this.players.filter(p => on.has(p.id)))) this.s.teams.push(this.soloTeam(p));
     if (this.s.phase === 'lobby') this.s.phase = 'teams';
     this.changed();
   }
 
-  setTeamCount(count) { this.autoTeams(count); }
+  // Opnieuw verdelen: wie alleen speelt, blijft alleen
+  reshuffle() {
+    const alone = this.s.teams.filter(t => t.solo).flatMap(t => t.members).filter(id => this.player(id));
+    const n = this.s.teams.filter(t => !t.solo).length;
+    this.autoTeams(n || !alone.length ? n : 'solo', alone);
+  }
+
+  // Speler alleen laten spelen, of juist weer bij een team zetten
+  toggleSolo(pid) {
+    const p = this.player(pid), from = this.teamOf(pid);
+    if (!p) return;
+    if (from?.solo) { this.cyclePlayer(pid); return; }
+    if (from) { from.members = from.members.filter(x => x !== pid); if (!from.members.length) this.s.teams = this.s.teams.filter(t => t !== from); }
+    this.s.teams.push(this.soloTeam(p));
+    this.changed();
+  }
 
   movePlayer(pid, toIdx) {
     const from = this.teamOf(pid);
@@ -184,24 +229,42 @@ export class Game {
     this.changed();
   }
 
+  // Naar het volgende gewone team; wie alleen speelde gaat naar het kleinste team
   cyclePlayer(pid) {
     const from = this.teamOf(pid);
-    const idx = from ? this.s.teams.indexOf(from) : -1;
-    this.movePlayer(pid, (idx + 1) % this.s.teams.length);
+    const normal = this.s.teams.filter(t => !t.solo);
+    if (!normal.length) return;
+    const to = from && !from.solo ? normal[(normal.indexOf(from) + 1) % normal.length] : [...normal].sort((a, b) => a.members.length - b.members.length)[0];
+    this.movePlayer(pid, this.s.teams.indexOf(to));
+    this.s.teams = this.s.teams.filter(t => !t.solo || t.members.length);
   }
 
   teamProblems() {
     const issues = [];
-    if (this.s.teams.length < 2) issues.push('Maak minstens 2 teams.');
+    if (this.s.teams.length < 2) issues.push('Er zijn minstens 2 teams of spelers nodig.');
     for (const t of this.s.teams) {
-      if (t.members.length < 2) issues.push(`${t.name} heeft minstens 2 spelers nodig.`);
+      if (!t.members.length) issues.push(`${t.name} heeft nog geen spelers.`);
+      else if (t.members.length === 1) { if (this.s.teams.length > 1 && !this.helpersFor(t).length) issues.push(`Voor ${this.player(t.members[0]).name} is er niemand in een ander team die kan voorlezen (8 jaar of ouder).`); }
       else if (t.members.every(id => isKid(this.player(id).age))) issues.push(`${t.name} heeft een volwassene nodig.`);
     }
     return issues;
   }
 
+  // Wie kunnen er uitleggen aan iemand die alleen speelt?
+  helpersFor(team) { return this.players.filter(p => !isKid(p.age) && !team.members.includes(p.id)); }
+
+  // Om de beurt helpen: wie het minst heeft geholpen gaat voor, het liefst iemand met een telefoon
+  pickHelper(team) {
+    const n = this.s.helped ||= {};
+    const c = this.helpersFor(team).map(p => ({ p, k: (p.devs.length ? 0 : 1000) + (n[p.id] || 0) + this.rng() * 0.5 })).sort((a, b) => a.k - b.k)[0];
+    if (c) n[c.p.id] = (n[c.p.id] || 0) + 1;
+    return c?.p || null;
+  }
+
   startGame() {
     if (this.teamProblems().length) return false;
+    this.s.solo = this.solo;
+    this.s.helped = {};
     for (const t of this.s.teams) { t.score = 0; t.next = 0; }
     this.s.phase = 'play';
     this.s.teamIdx = -1;
@@ -227,28 +290,34 @@ export class Game {
     const team = this.s.teams[idx];
     const describerId = team.members[team.next % team.members.length];
     team.next++;
-    const d = this.player(describerId);
-    const guessers = team.members.filter(id => id !== describerId).map(id => this.player(id));
+    const own = this.player(describerId);
+    // Alleen in een team: iemand van een ander team legt uit en jij raadt. Een kind dat nog niet leest
+    // vertelt zelf over de plaatjes, en dan mag iedereen raden.
+    const alone = team.members.length === 1;
+    const helper = alone && !isKid(own.age) ? this.pickHelper(team) : null;
+    const d = helper || own;
+    const solo = alone ? own.id : null;
+    const guessers = this.guessers({ team: team.id, describer: d.id, solo, helper: helper?.id });
     const used = new Set(this.s.used);
     const card = makeCard({
-      describer: d, guessers, allPlayers: this.players, categories: this.categories, used,
+      describer: helper ? { ...d, terms: own.terms } : d, guessers, allPlayers: this.players, categories: this.categories, used,
       difficulty: this.s.settings.difficulty, rng: this.rng, recentCats: this.s.recentCats
     });
     this.s.used.push(...card.map(t => t.id));
     this.s.recentCats = [...this.s.recentCats, ...card.map(t => t.c)].slice(-12);
     const die = this.s.settings.die ? DIE_FACES[Math.floor(this.rng() * DIE_FACES.length)] : 0;
-    const dieApplies = this.s.settings.die && !(this.s.settings.kidsNoDie && isKid(d.age));
+    const dieApplies = this.s.settings.die && !(this.s.settings.kidsNoDie && isKid(own.age));
     this.s.turn = {
       n: (this.s.turn?.n || 0) + 1,
-      team: team.id, describer: describerId,
+      team: team.id, describer: d.id, solo, helper: helper?.id || null,
       die, dieApplies,
       state: 'ready',
       card, ok: card.map(() => false),
-      time: d.time || defaultTimeFor(d.age),
+      time: Math.max(d.time || defaultTimeFor(d.age), helper ? own.time || 0 : 0),
       startAt: 0, endAt: 0, go: false, warned: false,
-      points: 0, bonus: null, bonusPts: 0, nextAt: 0
+      points: 0, bonus: null, bonusPts: 0, helpPts: 0, nextAt: 0
     };
-    this.emit('turn', { team: team.id, describer: describerId, name: d.name, die, dieApplies, kid: isKid(d.age) });
+    this.emit('turn', { team: team.id, describer: d.id, name: d.name, die, dieApplies, kid: isKid(d.age), solo, soloName: solo ? own.name : '', helper: !!helper });
     this.changed();
   }
 
@@ -327,15 +396,21 @@ export class Game {
     const team = this.team(t.team);
     const total = t.points + (t.bonusPts || 0);
     team.score += total;
-    this.s.log.unshift({ n: t.n, team: t.team, describer: t.describer, points: t.points, bonus: t.bonusPts || 0, ok: t.okCount ?? t.ok.filter(Boolean).length, of: t.card.length, die: t.dieApplies ? t.die : 0 });
+    // Wie goed uitlegt aan iemand die alleen speelt, krijgt zelf ook een punt: zo heeft niemand belang bij slecht uitleggen
+    const ok = t.okCount ?? t.ok.filter(Boolean).length;
+    const helpTeam = t.helper && ok * 2 >= t.card.length ? this.teamOf(t.helper) : null;
+    if (helpTeam) { helpTeam.score += 1; t.helpPts = 1; }
+    this.s.log.unshift({ n: t.n, team: t.team, describer: t.describer, points: t.points, bonus: t.bonusPts || 0, ok, of: t.card.length, die: t.dieApplies ? t.die : 0 });
     this.s.log = this.s.log.slice(0, 40);
     t.state = 'scored';
     t.total = total;
-    this.emit('scored', { team: t.team, points: total, all: t.ok.every(Boolean), score: team.score });
-    if (team.score >= this.s.settings.target) {
+    this.emit('scored', { team: t.team, points: total, all: t.ok.every(Boolean), score: team.score, help: !!helpTeam });
+    // Meestal het team dat aan de beurt is; door een helperpunt kan ook de helper de finish halen
+    const won = [team, helpTeam].filter(x => x && x.score >= this.target).sort((a, b) => b.score - a.score)[0];
+    if (won) {
       this.s.phase = 'end';
-      this.s.winner = team.id;
-      this.emit('win', { team: team.id, name: team.name });
+      this.s.winner = won.id;
+      this.emit('win', { team: won.id, name: won.name, solo: won.solo ? won.members[0] : null });
     } else {
       t.nextAt = now + delay + (this.s.settings.autoNext || 6) * 1000;
     }
@@ -456,14 +531,14 @@ export class Game {
     const t = s.turn;
     return {
       v: 1, code: s.code, rev: s.rev, now, phase: s.phase,
-      settings: { target: s.settings.target, die: s.settings.die, kidBonus: s.settings.kidBonus },
+      settings: { target: this.target, die: s.settings.die, kidBonus: s.settings.kidBonus },
       players: this.players.map(p => ({
         id: p.id, name: p.name, avatar: p.avatar, kid: isKid(p.age), interests: p.interests,
         time: p.time, terms: p.terms, devs: p.devs, online: this.isOnline(p.id)
       })),
-      teams: s.teams.map(tm => ({ id: tm.id, name: tm.name, emoji: tm.emoji, color: tm.color, members: tm.members, score: tm.score })),
+      teams: s.teams.map(tm => ({ id: tm.id, name: tm.name, emoji: tm.emoji, color: tm.color, members: tm.members, score: tm.score, solo: !!tm.solo })),
       turn: t ? {
-        n: t.n, team: t.team, describer: t.describer, die: t.die, dieApplies: t.dieApplies, state: t.state,
+        n: t.n, team: t.team, describer: t.describer, solo: t.solo || null, helper: t.helper || null, guessers: this.guessers(t).map(p => p.id), helpPts: t.helpPts || 0, die: t.die, dieApplies: t.dieApplies, state: t.state,
         card: t.state === 'ready' ? [] : t.card, count: t.card.length, ok: t.ok, time: t.time,
         startAt: t.startAt, endAt: t.endAt, points: t.points, total: t.total, okCount: t.okCount,
         bonus: t.bonus ? { kind: t.bonus.kind, foto: t.bonus.foto, a: t.bonus.a, b: t.bonus.b, q: t.bonus.q, options: t.bonus.options, picked: t.bonus.picked, solved: t.bonus.solved, answer: t.bonus.solved ? t.bonus.answer : null } : null,

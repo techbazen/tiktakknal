@@ -10,7 +10,7 @@
     "deploy": "./deploy.sh",
     "e2e": "node test/e2e.mjs",
     "serve": "node test/serve.mjs",
-    "e2e:snel": "(SPECIALS=1 TARGET=16 E2E_PORT=8091 SHOTS=test/shots/a node test/e2e.mjs > test/a.log 2>&1; echo a $? >> test/a.log) & (SPECIALS=0 TARGET=24 E2E_PORT=8092 SHOTS=test/shots/b node test/e2e.mjs > test/b.log 2>&1; echo b $? >> test/b.log) & (node test/family-e2e.mjs > test/c.log 2>&1; echo c $? >> test/c.log) & wait; tail -n 3 test/a.log test/b.log test/c.log"
+    "e2e:snel": "(SPECIALS=1 TARGET=16 E2E_PORT=8091 SHOTS=test/shots/a node test/e2e.mjs > test/a.log 2>&1; echo a $? >> test/a.log) & (SPECIALS=0 TARGET=24 E2E_PORT=8092 SHOTS=test/shots/b node test/e2e.mjs > test/b.log 2>&1; echo b $? >> test/b.log) & (node test/family-e2e.mjs > test/c.log 2>&1; echo c $? >> test/c.log) & (DEEL=1 node test/solo-e2e.mjs > test/d1.log 2>&1; echo d1 $? >> test/d1.log) & (DEEL=2 node test/solo-e2e.mjs > test/d2.log 2>&1; echo d2 $? >> test/d2.log) & wait; tail -n 3 test/a.log test/b.log test/c.log test/d1.log test/d2.log"
   },
   "dependencies": {
     "mqtt": "^5.18.1",

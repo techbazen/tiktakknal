@@ -28,6 +28,10 @@ Heeft iemand die aan de beurt is geen telefoon (bijv. opa)? Dan verschijnt op al
 - Kinderen die nog niet lezen (jonger dan 8) zien **steeds één groot plaatje**. Geraden? Tik op het plaatje en het volgende verschijnt.
   Het zijn **echte foto's** (355 stuks) die precies laten zien wat het woord is: dieren, eten, voertuigen, familie, spullen in huis en meer.
   Kleuren, vormen en getallen (Nolan 1–5, Lune 1–10) worden groot getekend. Ook de telbonus gebruikt foto's.
+- **Alleen meespelen** kan op twee manieren: kies op de TV **Ieder voor zich** (vanaf 2 spelers, standaard tot 15 punten), of klik in
+  het teamscherm bij één speler op **🙋 alleen** zodat die het tegen de teams opneemt. Wie alleen speelt raadt zelf: om de beurt
+  legt iemand van een ander team uit en de punten zijn voor de rader. Is minstens de helft geraden, dan krijgt de uitlegger ook
+  1 punt. Een kind dat nog niet leest vertelt zelf over de plaatjes, en dan mag iedereen raden.
 - **Jouw thema's worden áán jou gevraagd** (🎯): een teamgenoot legt uit, jij raadt. Bij bijna 1200 kennersbegrippen staat een
   hulpje 💡 voor de uitlegger (`src/data/hints.js`), zodat ook een leek een "undercut" kan uitleggen.
 - Nieuwe thema's voor volwassenen: **Dierenwereld**, **Geschiedenis**, **Sprookjes & legendes**, **Eten & drinken**, **Unesco-werelderfgoed**,
@@ -54,7 +58,7 @@ via ⚙️ op de TV; spelers kunnen zichzelf ook via hun telefoon toevoegen.
 - Statische site (GitHub Pages), geen eigen server nodig.
 - Realtime via publieke MQTT-brokers (EMQX, HiveMQ, Mosquitto als reserve). Alles wat over de lijn gaat is
   end-to-end versleuteld (AES-GCM, sleutel afgeleid van de spelcode). De TV is de enige bron van waarheid.
-- Stem: ElevenLabs (stem “Hugo”), 70 vooraf opgenomen zinnen + 5 geluidseffecten in `public/audio/`.
+- Stem: ElevenLabs (stem “Hugo”), 98 vooraf opgenomen zinnen + 5 geluidseffecten in `public/audio/`.
   Voor nieuwe namen valt het spel terug op de spraak van de browser.
 
 - Foto's: `public/fotos/`, uit de verzameling Open Images, licentie CC BY 2.0, bijgesneden en verkleind. Makers en bronnen staan in
@@ -66,6 +70,7 @@ npm install
 npm test            # unit-tests van kaarten en spelmotor
 npm run build       # bouwt dist/
 node test/e2e.mjs   # volledige test met 7 spelers in de browser (lokale broker)
+node test/solo-e2e.mjs   # alleen meespelen: ieder voor zich, en één speler tegen de teams
 node test/family-e2e.mjs # heel potje met Dennis, Sanne, Noa en Max
 npm run e2e:snel    # drie testpotjes tegelijk
 node test/slaap.mjs     # telefoon valt in slaap en komt terug

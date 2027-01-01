@@ -1,11 +1,12 @@
 // Maakt de lijst met alle stemclips (sleutel → tekst) voor ElevenLabs.
-import { LINES, turnLine, joinLine, teamLine, winTeamLine } from '../src/ui/audio.js';
+import { LINES, turnLine, joinLine, teamLine, winTeamLine, guessLine, winSoloLine } from '../src/ui/audio.js';
 import { FAMILIES, TEAM_PRESETS, isKid } from '../src/data/defaults.js';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 const all = { ...LINES };
 const players = [...new Map(FAMILIES.flatMap(f => f.players).map(p => [p.id, p])).values()];
 for (const p of players) { all['turn_' + p.id] = turnLine(p.name, isKid(p.age)); all['join_' + p.id] = joinLine(p.name); }
 TEAM_PRESETS.forEach((t, i) => { all['team_t' + (i + 1)] = teamLine(t.name); all['win_t' + (i + 1)] = winTeamLine(t.name); });
+for (const p of players) { if (!isKid(p.age)) all['guess_' + p.id] = guessLine(p.name); all['winp_' + p.id] = winSoloLine(p.name); }
 // Bestaande batches (al opgenomen) blijven staan; nieuwe zinnen komen in extra batches.
 const prev = existsSync('audio-src/lines.json') ? JSON.parse(readFileSync('audio-src/lines.json', 'utf8')) : { batches: [] };
 const done = new Set(prev.batches.flat());

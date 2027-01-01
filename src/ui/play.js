@@ -170,20 +170,20 @@ export function startPlayer(root) {
     return `<div class="panel card"><h2>Zo werkt het 📜</h2><ol style="margin:0;padding-left:1.2em;line-height:1.5">
       <li>Ben jij aan de beurt? Dan zie je hier de begrippen en druk je op <b>START</b>.</li>
       <li>Leg uit zonder het woord zelf te zeggen. Niet spellen, niet vertalen.</li>
-      <li>🎯 = uit het thema van een teamgenoot. Ken je het zelf niet? Lees het hulpje 💡 voor.</li>
-      <li>Tik aan wat je team geraden heeft. Alles geraden? Dan stopt de tijd.</li>
+      <li>🎯 = uit het thema van wie er raadt. Ken je het zelf niet? Lees het hulpje 💡 voor.</li>
+      <li>Tik aan wat geraden is. Alles geraden? Dan stopt de tijd.</li>
       <li>${S.settings.die ? 'De dobbelsteen haalt er 0, 1 of 2 punten af (niet bij de kinderen).' : 'Elk goed antwoord is een punt.'}</li></ol></div>`;
   }
 
   function teamsHTML(ms) {
     const myTeams = [...new Set(ms.map(p => teamOf(p.id)).filter(Boolean))];
-    return `<div class="panel card bigmsg"><div class="ic">🎊</div><h1>De teams zijn bekend!</h1><p class="muted">Het spel begint zo.</p></div>
-      ${myTeams.map(t => `<div class="panel card" style="${teamStyle(t)}"><div class="teamtag">${t.emoji} ${esc(t.name)}</div><div class="chips" style="margin-top:10px">${t.members.map(id => player(id)).filter(Boolean).map(p => `<span class="chip">${esc(p.avatar)} ${esc(p.name)}</span>`).join('')}</div></div>`).join('')}
+    return `<div class="panel card bigmsg"><div class="ic">🎊</div><h1>${S.teams.every(t => t.solo) ? 'Ieder voor zich!' : 'De teams zijn bekend!'}</h1><p class="muted">Het spel begint zo.</p></div>
+      ${myTeams.map(t => t.solo ? `<div class="panel card" style="${teamStyle(t)}"><div class="teamtag">${esc(t.emoji)} ${esc(t.name)}</div><p class="muted" style="margin:.6em 0 0">🙋 ${player(t.members[0])?.kid ? 'Speelt alleen: vertel over de plaatjes, iedereen mag raden.' : 'Speelt alleen: een ander legt uit, jij raadt. Soms mag jij aan een ander uitleggen.'}</p></div>` : `<div class="panel card" style="${teamStyle(t)}"><div class="teamtag">${esc(t.emoji)} ${esc(t.name)}</div><div class="chips" style="margin-top:10px">${t.members.map(id => player(id)).filter(Boolean).map(p => `<span class="chip">${esc(p.avatar)} ${esc(p.name)}</span>`).join('')}</div></div>`).join('')}
       ${rulesHint()}`;
   }
 
   function scoreLine() {
-    return `<div class="scoreline">${S.teams.map(t => `<span class="chip" style="${teamStyle(t)};border-color:var(--tc)">${t.emoji} ${t.score}</span>`).join('')}<span class="chip muted">🏁 ${S.settings.target}</span></div>`;
+    return `<div class="scoreline">${S.teams.map(t => `<span class="chip" style="${teamStyle(t)};border-color:var(--tc)">${esc(t.emoji)} ${t.score}</span>`).join('')}<span class="chip muted">🏁 ${S.settings.target}</span></div>`;
   }
 
   function playHTML(ms) {
@@ -192,8 +192,8 @@ export function startPlayer(root) {
     const tm = team(t.team), d = player(t.describer);
     if (!tm || !d) return '';
     const ctrl = d.devs.includes(dev);
-    const guessers = tm.members.filter(id => id !== d.id).map(player).filter(Boolean);
-    const myGuessing = ms.some(p => p.id !== d.id && tm.members.includes(p.id));
+    const guessers = (t.guessers || tm.members.filter(id => id !== d.id)).map(player).filter(Boolean);
+    const myGuessing = ms.some(p => guessers.some(g => g.id === p.id));
     let html = '';
     if (S.paused) html += `<div class="panel card bigmsg"><div class="ic">⏸</div><h1>Pauze</h1><p class="muted">Tijd voor een oliebol 🍩</p></div>`;
     if (!ctrl && !t.describerOnline && t.state !== 'scored') {
@@ -210,15 +210,15 @@ export function startPlayer(root) {
   function describerHTML(t, tm, d, guessers, ms) {
     const kid = d.kid;
     const shared = ms.length > 1;
-    const badge = `<div class="teamtag" style="${teamStyle(tm)}">${tm.emoji} ${esc(tm.name)}</div>`;
+    const badge = `<div class="teamtag" style="${teamStyle(tm)}">${esc(tm.emoji)} ${esc(tm.name)}</div>`;
     switch (t.state) {
       case 'ready': {
-        const dieTxt = !S.settings.die ? '' : !t.dieApplies ? '🎲 De dobbelsteen telt niet voor jou!' : `🎲 Dobbelsteen: ${t.die === 0 ? 'nul, alles telt!' : `er ${t.die === 1 ? 'gaat 1 punt' : 'gaan 2 punten'} af`}`;
+        const dieTxt = !S.settings.die ? '' : !t.dieApplies ? '🎲 De dobbelsteen telt niet mee!' : `🎲 Dobbelsteen: ${t.die === 0 ? 'nul, alles telt!' : `er ${t.die === 1 ? 'gaat 1 punt' : 'gaan 2 punten'} af`}`;
         return `<div class="panel card handoff" style="${teamStyle(tm)}">${badge}
           ${shared ? `<p style="font-size:1.2rem;margin:.6em 0 0">👉 Geef de telefoon aan <b>${esc(d.name)}</b></p>` : ''}
           <div class="avatar" style="margin-top:10px">${esc(d.avatar)}</div>
-          <h1>${esc(d.name)}, jij bent aan de beurt!</h1>
-          <p class="muted">${kid ? 'Je ziet steeds één plaatje. Vertel erover of doe het na! Geraden? Tik op het plaatje.' : `Leg uit aan ${esc(joinNames(guessers.map(g => g.name)))}.`}<br>⏱ ${t.time} seconden · ${t.count} ${kid ? 'plaatjes' : 'begrippen'}<br>${dieTxt}</p>
+          <h1>${esc(d.name)}, ${t.helper ? 'jij mag uitleggen' : 'jij bent aan de beurt'}!</h1>
+          <p class="muted">${kid ? `Je ziet steeds één plaatje. Vertel erover of doe het na!${t.solo ? ' Iedereen mag raden.' : ''} Geraden? Tik op het plaatje.` : `Leg uit aan <b>${esc(joinNames(guessers.map(g => g.name)))}</b>.`}${t.helper ? `<br>🤝 De punten zijn voor ${esc(tm.name)}. Minstens de helft geraden? Dan krijg jij ook 1 punt.` : ''}<br>⏱ ${t.time} seconden · ${t.count} ${kid ? 'plaatjes' : 'begrippen'}<br>${dieTxt}</p>
           <button class="btn gold startbtn" data-act="start">START ▶</button>
           <p class="rule-hint">${kid ? 'Niet verklappen wat het is! 🤫 Een grote mag helpen.' : 'Niet het woord zelf zeggen · niet spellen · niet vertalen'}</p></div>`;
       }
@@ -244,7 +244,7 @@ export function startPlayer(root) {
           <div class="bonus-opts">${b.options.map(o => `<button data-act="bonus" data-v="${o}" class="${b.picked.includes(o) ? (o === b.answer ? 'right' : 'wrong') : ''} ${b.solved && o === b.answer ? 'right' : ''}" ${b.solved || b.picked.includes(o) ? 'disabled' : ''}>${o}</button>`).join('')}</div>`;
       }
       case 'scored':
-        return `<div class="panel card bigmsg" style="${teamStyle(tm)}">${badge}<div class="ic">${t.total >= 3 ? '🎆' : t.total > 0 ? '👏' : '🙈'}</div><h1>+${t.total} punt${t.total === 1 ? '' : 'en'}!</h1>
+        return `<div class="panel card bigmsg" style="${teamStyle(tm)}">${badge}<div class="ic">${t.total >= 3 ? '🎆' : t.total > 0 ? '👏' : '🙈'}</div><h1>+${t.total} ${t.helper ? `voor ${esc(tm.name)}` : `punt${t.total === 1 ? '' : 'en'}`}!</h1>${t.helpPts ? `<h2>🤝 +1 voor ${esc(d.name)}</h2>` : ''}
           <p class="muted">${t.okCount ?? 0} goed${t.dieApplies && t.die ? `, ${t.die} eraf door de dobbelsteen` : ''}${t.bonusPts ? ', +1 bonus ⭐' : ''}</p>
           <button class="btn cyan" data-act="next">Volgende beurt ▶</button></div>`;
       default: return '';
@@ -293,13 +293,15 @@ export function startPlayer(root) {
   const catLabel = k => (S.cats || []).find(c => c.key === k)?.label || '';
 
   function watcherHTML(t, tm, d, guessers, myGuessing) {
-    const badge = `<div class="teamtag" style="${teamStyle(tm)}">${tm.emoji} ${esc(tm.name)}</div>`;
+    const badge = `<div class="teamtag" style="${teamStyle(tm)}">${esc(tm.emoji)} ${esc(tm.name)}</div>`;
     const okc = t.ok.filter(Boolean).length;
     const stars = `<div class="guess-count">${Array.from({ length: t.count }, (_, i) => t.ok[i] ? '⭐' : '▫️').join('')}</div>`;
     if (t.state === 'ready') {
       return `<div class="panel card bigmsg" style="${teamStyle(tm)}">${badge}<div class="ic">${esc(d.avatar)}</div>
-        <h1>${myGuessing ? `${esc(d.name)} gaat uitleggen. Raden maar! 🗣️` : `${esc(d.name)} is aan de beurt`}</h1>
-        <p class="muted">${myGuessing ? 'Jullie team is aan de beurt. Roep alles wat in je opkomt!' : `${esc(tm.name)} zijn aan de beurt. Let goed op: zeggen ze het woord niet zelf? 👀`}</p></div>`;
+        <h1>${myGuessing ? `${esc(d.name)} gaat uitleggen. Raden maar! 🗣️` : t.helper ? `${esc(d.name)} legt uit aan ${esc(tm.name)}` : `${esc(d.name)} is aan de beurt`}</h1>
+        <p class="muted">${t.helper ? (myGuessing ? 'Jij raadt en de punten zijn voor jou. Roep alles wat in je opkomt!' : `Alleen ${esc(tm.name)} mag raden. Niet voorzeggen! 🤫`)
+          : t.solo ? `Iedereen mag raden! De punten zijn voor ${esc(tm.name)}.`
+          : myGuessing ? 'Jullie team is aan de beurt. Roep alles wat in je opkomt!' : `${esc(tm.name)} zijn aan de beurt. Let goed op: zeggen ze het woord niet zelf? 👀`}</p></div>`;
     }
     if (t.state === 'playing') {
       return `${timebarHTML(t)}<div id="pcd"></div>
@@ -310,7 +312,7 @@ export function startPlayer(root) {
     }
     const cardList = t.card.length ? `<div class="terms">${t.card.map((c, i) => `<div class="term ro ${t.ok[i] ? 'ok' : ''}">${smallPic(c)}<span class="txt">${esc(c.t)}<span class="cat">${esc(c.cl || catLabel(c.c))}</span></span><span class="chk">${t.ok[i] ? '✓' : ''}</span></div>`).join('')}</div>` : '';
     if (t.state === 'review') return `<div class="panel card center">${badge}<h1>Tijd is om! ⏰</h1><p class="muted">${esc(d.name)} telt de punten…</p></div>${cardList}`;
-    if (t.state === 'scored') return `<div class="panel card bigmsg" style="${teamStyle(tm)}">${badge}<h1>+${t.total} voor ${esc(tm.name)}</h1></div>${cardList}`;
+    if (t.state === 'scored') return `<div class="panel card bigmsg" style="${teamStyle(tm)}">${badge}<h1>+${t.total} voor ${esc(tm.name)}</h1>${t.helpPts ? `<p class="muted">🤝 +1 voor ${esc(d.name)}, die goed uitlegde</p>` : ''}</div>${cardList}`;
     return '';
   }
 
@@ -318,8 +320,8 @@ export function startPlayer(root) {
     const w = team(S.winner);
     const mineWon = w && ms.some(p => w.members.includes(p.id));
     const ranking = [...S.teams].sort((a, b) => b.score - a.score);
-    return `<div class="panel card bigmsg"><div class="ic">${mineWon ? '🏆' : '🎆'}</div><h1>${w ? `${w.emoji} ${esc(w.name)} winnen!` : 'Einde'}</h1><p class="muted">${mineWon ? 'Gefeliciteerd, kanjer!' : 'Goed gespeeld! Nog een potje?'}</p></div>
-      <div class="panel card"><div class="col">${ranking.map((t, i) => `<div class="row"><span>${['🥇', '🥈', '🥉', '🏅'][i]}</span><span class="grow">${t.emoji} ${esc(t.name)}</span><b>${t.score}</b></div>`).join('')}</div></div>`;
+    return `<div class="panel card bigmsg"><div class="ic">${mineWon ? '🏆' : '🎆'}</div><h1>${w ? `${esc(w.emoji)} ${esc(w.name)} ${w.solo ? 'wint' : 'winnen'}!` : 'Einde'}</h1><p class="muted">${mineWon ? 'Gefeliciteerd, kanjer!' : 'Goed gespeeld! Nog een potje?'}</p></div>
+      <div class="panel card"><div class="col">${ranking.map((t, i) => `<div class="row"><span>${['🥇', '🥈', '🥉'][i] || `${i + 1}.`}</span><span class="grow">${esc(t.emoji)} ${esc(t.name)}</span><b>${t.score}</b></div>`).join('')}</div></div>`;
   }
 
   // ───────── Tijd, aftellen en middernacht (10× per seconde) ─────────

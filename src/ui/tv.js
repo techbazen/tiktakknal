@@ -5,13 +5,15 @@ import { CATEGORIES, GROUP_LABELS } from '../data/terms.js';
 import { DEFAULT_PLAYERS, DEFAULT_SETTINGS, AVATARS, FAMILIES, isKid } from '../data/defaults.js';
 import { connectHost } from '../net.js';
 import { $, esc, store, deviceId, toast, patch, params, teamStyle, fmtSecs, setAwake, dieFaceHTML, joinNames, uid } from './common.js';
-import { Sound, turnLine, joinLine, teamLine, winTeamLine } from './audio.js';
+import { Sound, turnLine, joinLine, teamLine, winTeamLine, guessLine, winSoloLine } from './audio.js';
 import { Fireworks } from './fx.js';
 import { smallPic, countPics } from './pics.js';
 import { qrSVG } from './qr.js';
 
 const LVL_LABELS = { 1: 'Niveau 1 · peuter (met plaatje)', 2: 'Niveau 2 · kleuter (met plaatje)', 3: 'Niveau 3 · algemeen', 4: 'Niveau 4 · kenner / pittig' };
 const C = 2 * Math.PI * 45;
+const TEAM_CHOICES = [[2, '2 teams'], [3, '3 teams'], [4, '4 teams'], ['solo', 'Ieder voor zich']];
+const teamChoice = v => (v === 'solo' ? 'solo' : Number(v) || 2);
 
 // Vooraf ingesproken naamclip alleen gebruiken als de speler nog zo heet
 const NAMED = new Map(FAMILIES.flatMap(f => f.players).map(p => [p.id, p.name]));
@@ -219,8 +221,10 @@ export function startTV(root) {
           const tm = game.team(e.team);
           ui.firstSeen.delete('roll'); ui.cdLast = null; ui.secLast = null;
           sound.sfx('drum');
-          sound.say('team_' + e.team, teamLine(tm?.name || 'Het volgende team'));
+          if (!tm?.solo) sound.say('team_' + e.team, teamLine(tm?.name || 'Het volgende team'));
           sound.say(nameClip('turn_', e.describer, e.name), turnLine(e.name, e.kid));
+          if (e.helper) sound.say(nameClip('guess_', e.solo, e.soloName), guessLine(e.soloName));
+          else if (e.solo) sound.say('allGuess');
           if (game.s.settings.die) sound.say(e.dieApplies ? 'die' + e.die : 'dieKid');
           break;
         }
@@ -249,11 +253,12 @@ export function startTV(root) {
           sound.sfx('whoosh');
           if (game.s.phase !== 'end') sound.say('score' + Math.min(5, e.points));
           if (e.points >= 4) fx.show(2, 3);
-          const tgt = game.s.settings.target;
+          if (e.help && game.s.phase !== 'end') sound.say('helpPoint');
+          const tgt = game.target;
           if (game.s.phase !== 'end' && e.score >= tgt - 5 && !ui.closeSaid.has(e.team)) { ui.closeSaid.add(e.team); sound.say('close'); }
           break;
         }
-        case 'win': sound.sfx('fanfare'); fx.show(14, 4); fx.confetti(220); sound.say('win_' + e.team, winTeamLine(e.name), { priority: true }); sound.say('win'); ui.closeSaid.clear(); break;
+        case 'win': sound.sfx('fanfare'); fx.show(14, 4); fx.confetti(220); if (e.solo) sound.say(nameClip('winp_', e.solo, e.name), winSoloLine(e.name), { priority: true }); else sound.say('win_' + e.team, winTeamLine(e.name), { priority: true }); sound.say('win'); ui.closeSaid.clear(); break;
         case 'skipped': sound.say('skipped', null, { priority: true }); break;
         case 'pause': if (!ui.silentPause) sound.say('pause', null, { priority: true }); ui.silentPause = false; break;
         case 'resume': sound.say('resume', null, { priority: true }); break;
@@ -316,8 +321,8 @@ export function startTV(root) {
         <div class="lobby-actions">
           <button class="btn ghost" data-act="rules">📜 Uitleg</button>
           <button class="btn ghost" data-act="settings">⚙️ Spelers & thema's</button>
-          <select id="teamCount" data-act-change="teamCount" style="font-size:1em">${[2, 3, 4].map(n => `<option value="${n}" ${cfg.teamCount === n ? 'selected' : ''}>${n} teams</option>`).join('')}</select>
-          <button class="btn gold big" data-act="makeTeams" ${ps.length < 4 ? 'disabled' : ''}>Maak de teams ➜</button>
+          <select id="teamCount" data-act-change="teamCount" style="font-size:1em">${TEAM_CHOICES.map(([n, l]) => `<option value="${n}" ${cfg.teamCount === n ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <button class="btn gold big" data-act="makeTeams" ${ps.length < 2 ? 'disabled' : ''}>${cfg.teamCount === 'solo' ? 'Verder' : 'Maak de teams'} ➜</button>
         </div>
       </div>
     </div>`;
@@ -350,18 +355,26 @@ export function startTV(root) {
   function teamsHTML() {
     const teams = game.s.teams;
     const probs = game.teamProblems();
+    const normal = teams.filter(t => !t.solo);
+    const mode = normal.length ? (normal.length === teams.length ? normal.length : 0) : 'solo';
+    const tag = p => (p.time > 30 ? `<span class="kid-tag">⏱ ${p.time}s · ${p.terms} ${isKid(p.age) ? 'plaatjes' : 'begrippen'}</span>` : `<span class="kid-tag muted">${p.devs.length ? '📱' : ''}</span>`);
+    const col = t => {
+      const ps = t.members.map(id => game.player(id)).filter(Boolean);
+      if (t.solo) return `<div class="team-col panel alone" style="${teamStyle(t)}"><div class="alone-av">${esc(t.emoji)}</div><h3>${esc(t.name)}</h3>
+          <div class="muted alone-sub">${normal.length ? '<span>speelt alleen</span>' : ''}${ps.map(tag).join('')}</div>
+          ${normal.length ? `<button class="btn small ghost" data-act="solo" data-pid="${t.members[0]}">↩ Bij een team</button>` : ''}</div>`;
+      return `<div class="team-col panel" style="${teamStyle(t)}">
+          <h3>${esc(t.emoji)} ${esc(t.name)}</h3>
+          ${ps.map(p => `<div class="member" data-act="cycle" data-pid="${p.id}"><span class="avatar">${esc(p.avatar)}</span><span class="nm">${esc(p.name)}</span>${tag(p)}<button class="alone-btn" data-act="solo" data-pid="${p.id}" title="${esc(p.name)} alleen laten spelen">🙋 alleen</button></div>`).join('')}
+          <div class="grow"></div><div class="muted" style="font-size:.85em">${ps.length} speler${ps.length === 1 ? '' : 's'}</div>
+        </div>`;
+    };
     return `<div class="teams-screen">
-      <div class="row"><h2 style="margin:0;font-size:1.8em">De teams 🎊</h2><span class="muted">Klik op een speler om van team te wisselen</span><span class="grow"></span>
-        ${[2, 3, 4].map(n => `<button class="chip click ${teams.length === n ? 'on' : ''}" data-act="teamsN" data-n="${n}">${n} teams</button>`).join('')}
-        <button class="btn small ghost" data-act="shuffle">🎲 Opnieuw verdelen</button></div>
-      <div class="teams-row" style="grid-template-columns:repeat(${teams.length},minmax(0,1fr))">
-        ${teams.map(t => `<div class="team-col panel" style="${teamStyle(t)}">
-          <h3>${t.emoji} ${esc(t.name)}</h3>
-          ${t.members.map(id => game.player(id)).filter(Boolean).map(p => `<div class="member" data-act="cycle" data-pid="${p.id}"><span class="avatar">${esc(p.avatar)}</span>${esc(p.name)}${p.time > 30 ? `<span class="kid-tag">⏱ ${p.time}s · ${p.terms} ${isKid(p.age) ? 'plaatjes' : 'begrippen'}</span>` : `<span class="kid-tag muted">${p.devs.length ? '📱' : ''}</span>`}</div>`).join('')}
-          <div class="grow"></div><div class="muted" style="font-size:.85em">${t.members.length} spelers</div>
-        </div>`).join('')}
-      </div>
-      <div class="row">${probs.length ? `<div class="problems">⚠️ ${esc(probs.join(' '))}</div>` : `<div class="muted">Doel: als eerste ${game.s.settings.target} punten! ${game.s.settings.die ? '🎲 Met dobbelsteen.' : ''}</div>`}
+      <div class="row"><h2 style="margin:0;font-size:1.8em">${normal.length ? 'De teams 🎊' : 'Ieder voor zich 🙋'}</h2><span class="muted">${normal.length ? 'Klik op een speler om van team te wisselen, of op 🙋 om alleen te spelen' : 'Een ander legt uit, jij raadt. De punten zijn voor jou!'}</span><span class="grow"></span>
+        ${TEAM_CHOICES.map(([n, l]) => `<button class="chip click ${mode === n ? 'on' : ''}" data-act="teamsN" data-n="${n}">${l}</button>`).join('')}
+        ${normal.length ? '<button class="btn small ghost" data-act="shuffle">🎲 Opnieuw verdelen</button>' : ''}</div>
+      <div class="teams-row ${teams.length > 4 ? 'many' : ''}" style="grid-template-columns:repeat(${teams.length > 4 ? Math.min(6, Math.ceil(teams.length / 2)) : teams.length},minmax(0,1fr))">${teams.map(col).join('')}</div>
+      <div class="row">${probs.length ? `<div class="problems">⚠️ ${esc(probs.join(' '))}</div>` : `<div class="muted">Doel: als eerste ${game.target} punten! ${game.s.settings.die ? '🎲 Met dobbelsteen.' : ''}</div>`}
         <span class="grow"></span><button class="btn ghost" data-act="lobby">← Terug</button>
         <button class="btn gold big" data-act="startGame" ${probs.length ? 'disabled' : ''}>Start het spel! 🚀</button></div>
     </div>`;
@@ -384,8 +397,9 @@ export function startTV(root) {
     if (!t || !tm) return '<div class="big-msg">Even geduld…</div>';
     const d = game.player(t.describer);
     if (!d) return '';
-    const guessers = tm.members.filter(id => id !== d.id).map(id => game.player(id)).filter(Boolean);
-    const badge = `<div class="team-badge">${tm.emoji} ${esc(tm.name)}</div>`;
+    const all = t.solo && !t.helper; // kind alleen: iedereen mag raden
+    const names = all ? 'iedereen' : joinNames(game.guessers(t).map(g => g.name));
+    const badge = `<div class="team-badge">${t.helper ? 'Punten voor ' : ''}${esc(tm.emoji)} ${esc(tm.name)}</div>`;
     const who = `<div class="speaker"><span class="avatar">${esc(d.avatar)}</span>${esc(d.name)}</div>`;
     const kid = isKid(d.age);
     const dieOn = game.s.settings.die;
@@ -393,9 +407,9 @@ export function startTV(root) {
     switch (t.state) {
       case 'ready': {
         const roll = fresh('roll', 1400);
-        const dieLbl = !dieOn ? '' : !t.dieApplies ? 'De dobbelsteen telt niet voor de kleintjes! 🧸' : t.die === 0 ? 'Nul! Alle goede antwoorden tellen 🎉' : `Er ${t.die === 1 ? 'gaat 1 punt' : 'gaan 2 punten'} af van jullie score`;
+        const dieLbl = !dieOn ? '' : !t.dieApplies ? 'De dobbelsteen telt niet voor de kleintjes! 🧸' : t.die === 0 ? 'Nul! Alle goede antwoorden tellen 🎉' : `Er ${t.die === 1 ? 'gaat 1 punt' : 'gaan 2 punten'} af van ${t.solo ? 'de' : 'jullie'} score`;
         return `${badge}${who}
-          <div class="hint">legt uit aan ${esc(joinNames(guessers.map(g => g.name)))}</div>
+          ${t.helper ? `<div class="hint to">legt uit aan <b>${esc(tm.emoji)} ${esc(names)}</b></div>` : `<div class="hint">${kid && t.solo ? 'vertelt over de plaatjes, iedereen mag raden!' : `legt uit aan ${esc(names)}`}</div>`}
           ${dieOn ? `<div class="die-wrap"><div class="die ${roll ? 'roll' : ''}">${dieFaceHTML(t.die)}</div></div><div class="die-label ${roll ? 'hidden' : ''}">${dieLbl}</div>` : ''}
           <div class="next-up">${game.isOnline(t.describer)
             ? `📱 ${esc(d.name)}, druk op <b>START</b> op je telefoon · ${t.time} sec · ${t.card.length} ${kid ? 'plaatjes' : 'begrippen'}`
@@ -406,7 +420,7 @@ export function startTV(root) {
         return `${badge}${who}
           <div class="timer" id="timer"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="45" fill="none" stroke-width="8"/><circle class="fg" id="ring" cx="50" cy="50" r="45" fill="none" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><div class="num" id="tnum"></div><div class="sub">${kid ? '🧸 kindertijd' : ''}</div></div>
           ${stars}
-          <div class="hint">${esc(joinNames(guessers.map(g => g.name)))}: raden maar! 🗣️</div>`;
+          <div class="hint">${esc(all ? 'Iedereen' : names)}: raden maar! 🗣️</div>`;
       case 'review': {
         const all = t.ok.every(Boolean);
         return `${badge}${who}
@@ -431,6 +445,7 @@ export function startTV(root) {
         return `${badge}${who}
           <div class="points-burst ${burst ? '' : 'noanim'}">+${t.total}</div>
           <div class="calc">${calc}</div>
+          ${t.helpPts ? `<div class="help-pt">🤝 Goed uitgelegd: ook 1 punt voor ${esc(d.name)}!</div>` : ''}
           ${revealHTML(t, true)}
           <div class="next-up" id="nextIn"></div>`;
       }
@@ -447,16 +462,16 @@ export function startTV(root) {
   function renderTrack() {
     const el = $('#track');
     const teams = game.s.teams;
-    const sig = teams.map(t => t.id + ':' + t.members.join(',')).join('|') + '/' + game.s.settings.target;
+    const sig = teams.map(t => t.id + t.name + t.emoji + ':' + t.members.join(',')).join('|') + '/' + game.target;
     if (el.dataset.sig !== sig) {
       el.dataset.sig = sig;
-      el.innerHTML = `<h3><span>🏁 Op weg naar ${game.s.settings.target}</span><span class="muted" id="turnNo"></span></h3>
-        <div class="lanes" style="grid-template-columns:repeat(${teams.length},minmax(0,1fr))">
+      el.innerHTML = `<h3><span>🏁 Op weg naar ${game.target}</span><span class="muted" id="turnNo"></span></h3>
+        <div class="lanes ${teams.length > 4 ? 'many' : ''} ${teams.length > 7 ? 'wide' : ''}" style="grid-template-columns:repeat(${teams.length},minmax(0,1fr))">
         ${teams.map(t => `<div class="lane" data-team="${t.id}" style="${teamStyle(t)}">
           <div class="finish"></div>
           <div class="adj"><button data-act="adj" data-team="${t.id}" data-d="-1" title="punt eraf">−</button><button data-act="adj" data-team="${t.id}" data-d="1" title="punt erbij">+</button></div>
-          <div class="sky"><div class="fill" style="height:0%"></div><div class="ticks"></div><div class="rocket" style="bottom:0%"><span class="em">${t.emoji}</span></div></div>
-          <div class="base"><div class="score">0</div><div class="tn">${esc(t.name)}</div><div class="mem">${t.members.map(id => esc(game.player(id)?.avatar || '')).join('')}</div></div>
+          <div class="sky"><div class="fill" style="height:0%"></div><div class="ticks"></div><div class="rocket" style="bottom:0%"><span class="em">${esc(t.emoji)}</span></div></div>
+          <div class="base"><div class="score">0</div><div class="tn">${esc(t.name)}</div>${game.solo ? '' : `<div class="mem">${t.solo ? '&nbsp;' : t.members.map(id => esc(game.player(id)?.avatar || '')).join('')}</div>`}</div>
         </div>`).join('')}</div>`;
     }
     const cur = game.s.turn?.team;
@@ -465,7 +480,7 @@ export function startTV(root) {
       if (!lane) continue;
       lane.classList.toggle('active', t.id === cur && game.s.phase === 'play');
       lane.querySelector('.score').textContent = t.score;
-      const frac = Math.min(1, t.score / game.s.settings.target);
+      const frac = Math.min(1, t.score / game.target);
       // De balk loopt vol in de teamkleur; het teamplaatje drijft er bovenop. Vol = precies bij de finish.
       const pct = (100 * Math.max(0, frac)).toFixed(1) + '%';
       lane.querySelector('.fill').style.height = pct;
@@ -486,10 +501,10 @@ export function startTV(root) {
     const perfect = game.s.log.filter(l => l.ok === l.of).length;
     return `<div class="end-screen">
       <div class="trophy">🏆</div>
-      <h1>${w ? `${w.emoji} ${esc(w.name)} winnen!` : 'Einde van het spel'}</h1>
-      <div class="ranking">${ranking.map((t, i) => `<div class="r panel" style="${teamStyle(t)};border-top:6px solid var(--tc)"><div>${['🥇', '🥈', '🥉', '🏅'][i]} ${t.emoji} ${esc(t.name)}</div><div class="score" style="color:var(--tc)">${t.score}</div><div>${t.members.map(id => esc(game.player(id)?.avatar || '')).join(' ')}</div></div>`).join('')}</div>
+      <h1>${w ? `${esc(w.emoji)} ${esc(w.name)} ${w.solo ? 'wint' : 'winnen'}!` : 'Einde van het spel'}</h1>
+      <div class="ranking ${ranking.length > 4 ? 'many' : ''}">${ranking.map((t, i) => `<div class="r panel" style="${teamStyle(t)};border-top:6px solid var(--tc)"><div>${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${esc(t.emoji)} ${esc(t.name)}</div><div class="score" style="color:var(--tc)">${t.score}</div>${t.solo ? '' : `<div>${t.members.map(id => esc(game.player(id)?.avatar || '')).join(' ')}</div>`}</div>`).join('')}</div>
       <div class="muted" style="font-size:1.1em">${bp ? `🌟 Beste uitlegger: <b>${esc(bp.name)}</b> ${esc(bp.avatar)} met ${best[1]} punten · ` : ''}${perfect} keer alles goed · ${game.s.log.length} beurten</div>
-      <div class="row" style="justify-content:center"><button class="btn gold big" data-act="rematch">Nog een potje 🔁</button><button class="btn cyan big" data-act="newTeams">Nieuwe teams 🎲</button><button class="btn ghost" data-act="lobby">Naar het begin</button></div>
+      <div class="row" style="justify-content:center"><button class="btn gold big" data-act="rematch">Nog een potje 🔁</button><button class="btn cyan big" data-act="newTeams">${game.solo ? 'Spelers aanpassen' : 'Nieuwe teams 🎲'}</button><button class="btn ghost" data-act="lobby">Naar het begin</button></div>
     </div>`;
   }
 
@@ -558,7 +573,7 @@ export function startTV(root) {
       if (el) {
         const nt = nextTeamPreview();
         const s = game.s.paused ? '' : ` over ${Math.max(0, Math.ceil((t.nextAt - now) / 1000))} sec`;
-        const html = nt ? `Volgende: ${nt.team.emoji} <b>${esc(nt.team.name)}</b> met ${esc(nt.p.avatar)} ${esc(nt.p.name)}${s}` : '';
+        const html = !nt ? '' : nt.team.members.length === 1 ? `Volgende: ${esc(nt.p.avatar)} <b>${esc(nt.p.name)}</b> ${isKid(nt.p.age) ? 'vertelt' : 'raadt'}${s}` : `Volgende: ${esc(nt.team.emoji)} <b>${esc(nt.team.name)}</b> met ${esc(nt.p.avatar)} ${esc(nt.p.name)}${s}`;
         if (el.__h !== html) { el.__h = html; el.innerHTML = html; }
       }
     }
@@ -591,7 +606,8 @@ export function startTV(root) {
         <li>${s.die ? 'De dobbelsteen haalt 0, 1 of 2 punten van je score af' + (s.kidsNoDie ? ', maar voor de kinderen telt hij niet.' : '.') : 'De dobbelsteen staat uit: alle goede antwoorden tellen.'}</li>
         <li>Kinderen die nog niet lezen krijgen meer tijd en steeds één groot plaatje. Geraden? Tik op het plaatje voor het volgende${s.kidBonus ? ', en daarna een reken- of telbonus voor een extra punt!' : '.'}</li>
         <li>🎯 Jouw hobby's worden áán jou gevraagd: een teamgenoot legt uit, jij raadt. Weet de uitlegger zelf niet wat het is? Dan staat er een hulpje 💡 bij dat je mag voorlezen.</li>
-        <li>Wie het eerst <b>${s.target} punten</b> heeft, wint. ${s.midnight ? 'Om middernacht pauzeren we vanzelf voor de aftelling en het vuurwerk! 🎆' : ''}</li>
+        <li>🙋 <b>Alleen spelen</b> kan ook. Iemand uit een ander team legt uit en jij raadt; de punten zijn voor jou. Raad je minstens de helft, dan krijgt de uitlegger ook 1 punt. Een kind dat nog niet leest vertelt zelf over de plaatjes en dan mag iedereen raden.</li>
+        <li>Wie het eerst <b>${game.target} punten</b> heeft, wint. ${s.midnight ? 'Om middernacht pauzeren we vanzelf voor de aftelling en het vuurwerk! 🎆' : ''}</li>
       </ol></div></div></div>`);
       return;
     }
@@ -661,7 +677,8 @@ export function startTV(root) {
     const s = game.s.settings;
     const sw = (k, on) => `<button class="switch ${on ? 'on' : ''}" data-act="toggleSet" data-key="${k}"></button>`;
     return `<div class="set-grid">
-      <div class="set-item"><label>🏁 Punten om te winnen</label><input type="number" min="5" max="200" data-sf="target" value="${s.target}"><div class="desc">Een potje met 7 spelers duurt met 30 punten ongeveer 40 minuten.</div></div>
+      <div class="set-item"><label>🏁 Punten om te winnen</label><input type="number" min="5" max="200" data-sf="target" value="${s.target}"><div class="desc">Een potje met 7 spelers duurt met 30 punten ongeveer 40 minuten.</div>
+        <label style="margin-top:10px">🙋 Bij ieder voor zich</label><input type="number" min="5" max="200" data-sf="targetSolo" value="${s.targetSolo}"></div>
       <div class="set-item"><label>🎲 Dobbelsteen</label><div class="row">${sw('die', s.die)}<span>0, 0, 1, 1, 2 of 2 punten eraf</span></div><div class="row" style="margin-top:8px">${sw('kidsNoDie', s.kidsNoDie)}<span>Telt niet voor kinderen</span></div></div>
       <div class="set-item"><label>🌶️ Moeilijkheid</label><select data-sf="difficulty">${['makkelijk', 'normaal', 'pittig'].map(d => `<option ${s.difficulty === d ? 'selected' : ''}>${d}</option>`).join('')}</select><div class="desc">Pittig = meer moeilijke begrippen voor volwassenen. Kinderen houden altijd hun eigen plaatjes.</div></div>
       <div class="set-item"><label>⭐ Bonusvraag voor kinderen</label><div class="row">${sw('kidBonus', s.kidBonus)}<span>Tellen of rekenen na hun beurt (+1 punt)</span></div></div>
@@ -710,11 +727,12 @@ export function startTV(root) {
       case 'closeModalBg': if (ev.target === a) closeModal(); break;
       case 'tab': modal.tab = a.dataset.tab; modal.edit = null; renderModal(); break;
       case 'makeTeams': {
-        const n = Number($('#teamCount')?.value || cfg.teamCount);
-        cfg.teamCount = n; game.autoTeams(n); sound.say('teams', null, { priority: true }); fx.show(1.5, 3); break;
+        const n = teamChoice($('#teamCount')?.value || cfg.teamCount);
+        cfg.teamCount = n; game.autoTeams(n); sound.say(n === 'solo' ? 'solo' : 'teams', null, { priority: true }); fx.show(1.5, 3); break;
       }
-      case 'teamsN': cfg.teamCount = Number(a.dataset.n); game.autoTeams(cfg.teamCount); break;
-      case 'shuffle': game.autoTeams(game.s.teams.length || cfg.teamCount); sound.sfx('drum'); break;
+      case 'teamsN': cfg.teamCount = teamChoice(a.dataset.n); game.autoTeams(cfg.teamCount); break;
+      case 'shuffle': game.reshuffle(); sound.sfx('drum'); break;
+      case 'solo': game.toggleSolo(pid); break;
       case 'cycle': game.cyclePlayer(pid); break;
       case 'lobby': game.backToLobby(); fx.ambient = 0.25; break;
       case 'startGame': game.startGame(); break;
@@ -728,7 +746,7 @@ export function startTV(root) {
       case 'stop': confirmBox('Het spel stoppen en terug naar de teams?', () => { game.rematch(); fx.ambient = 0.25; step(); }); break;
       case 'adj': game.adjustScore(a.dataset.team, Number(a.dataset.d)); break;
       case 'rematch': game.rematch(); game.startGame(); break;
-      case 'newTeams': game.rematch(); game.autoTeams(game.s.teams.length || cfg.teamCount); fx.ambient = 0.25; break;
+      case 'newTeams': game.rematch(); game.reshuffle(); fx.ambient = 0.25; break;
       case 'mute': game.s.settings.voice = !game.s.settings.voice; sound.voice = game.s.settings.voice; if (!sound.voice) sound.stopSpeech(); game.changed(); break;
       case 'fs': if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); break;
       case 'midClose': closeMidnight(); break;
@@ -803,7 +821,7 @@ export function startTV(root) {
 
   root.addEventListener('change', ev => {
     const el = ev.target;
-    if (el.dataset.actChange === 'teamCount') { cfg.teamCount = Number(el.value); dirty = true; return; }
+    if (el.dataset.actChange === 'teamCount') { cfg.teamCount = teamChoice(el.value); dirty = true; render(true); return; }
     if (el.dataset.pf) {
       const pid = el.closest('tr')?.dataset.pid;
       const f = el.dataset.pf;
