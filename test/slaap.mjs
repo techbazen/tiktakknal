@@ -37,6 +37,8 @@ const give = (id, mates) => tv.evaluate(async ([id, mates]) => {
   return s.turn.describer;
 }, [id, mates]);
 
+// De teams zijn geloot: eerst iemand anders de beurt geven, anders is Toos soms zelf aan de beurt
+check(await give('maarten', ['roel']) === 'maarten', 'Maarten is aan de beurt'); await tv.waitForTimeout(500);
 check(await toos.evaluate(() => window.__awake) === 0, 'wachtende telefoon mag slapen');
 // 1. Toos' telefoon slaapt (verbinding weg) en dan is Toos aan de beurt
 await toos.evaluate(() => { window.__zet(true); window.__ws.at(-1).close(); });
